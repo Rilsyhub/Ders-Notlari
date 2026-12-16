@@ -1,0 +1,1576 @@
+<!DOCTYPE html>
+<html lang="tr" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>Gizli DM</title>
+
+    <!-- Mobil Uygulama (PWA) Tam Ekran Ayarları -->
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="Gizli DM">
+    <meta name="theme-color" content="#09090b">
+    <link id="app-touch-icon" rel="apple-touch-icon" sizes="180x180" href="">
+    <link id="app-favicon" rel="icon" type="image/png" href="">
+
+    <!-- Ana Ekran İçin Otomatik Uygulama İkonu Oluşturucu -->
+    <script>
+        (function generateAppIcon() {
+            try {
+                const canvas = document.createElement('canvas');
+                canvas.width = 180;
+                canvas.height = 180;
+                const ctx = canvas.getContext('2d');
+
+                // Arka plan gradyanı
+                const grad = ctx.createLinearGradient(0, 180, 180, 0);
+                grad.addColorStop(0, '#4f46e5');
+                grad.addColorStop(0.5, '#9333ea');
+                grad.addColorStop(1, '#ec4899');
+                ctx.fillStyle = grad;
+                ctx.fillRect(0, 0, 180, 180);
+
+                // Kilit ikonu çizimi
+                ctx.strokeStyle = '#ffffff';
+                ctx.lineWidth = 10;
+                ctx.lineCap = 'round';
+                ctx.lineJoin = 'round';
+
+                // Kilit gövdesi
+                ctx.beginPath();
+                ctx.roundRect(52, 86, 76, 52, 12);
+                ctx.stroke();
+
+                // Kilit halkası
+                ctx.beginPath();
+                ctx.arc(90, 72, 22, Math.PI, 0, false);
+                ctx.lineTo(112, 86);
+                ctx.moveTo(68, 72);
+                ctx.lineTo(68, 86);
+                ctx.stroke();
+
+                const dataUrl = canvas.toDataURL('image/png');
+                document.getElementById('app-touch-icon').href = dataUrl;
+                document.getElementById('app-favicon').href = dataUrl;
+            } catch (e) {}
+        })();
+    </script>
+
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Inter Font -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        * {
+            box-sizing: border-box;
+            -webkit-tap-highlight-color: transparent;
+        }
+        html, body {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+            background-color: #09090b;
+            color: #fafafa;
+            height: 100%;
+            height: 100dvh;
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+        }
+        .safe-top {
+            padding-top: env(safe-area-inset-top, 0px);
+        }
+        .safe-bottom {
+            padding-bottom: max(0.75rem, env(safe-area-inset-bottom, 0.75rem));
+        }
+        /* Özel ince kaydırma çubuğu */
+        ::-webkit-scrollbar {
+            width: 5px;
+        }
+        ::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #27272a;
+            border-radius: 9999px;
+        }
+        /* Mesaj giriş animasyonu */
+        @keyframes msgPop {
+            0% { opacity: 0; transform: translateY(6px) scale(0.98); }
+            100% { opacity: 1; transform: translateY(0) scale(1); }
+        }
+        .msg-animate {
+            animation: msgPop 0.16s ease-out forwards;
+        }
+        /* Yazıyor animasyonu */
+        @keyframes bounceDot {
+            0%, 80%, 100% { transform: translateY(0); }
+            40% { transform: translateY(-4px); }
+        }
+        .dot-1 { animation: bounceDot 1.2s infinite ease-in-out 0s; }
+        .dot-2 { animation: bounceDot 1.2s infinite ease-in-out 0.15s; }
+        .dot-3 { animation: bounceDot 1.2s infinite ease-in-out 0.3s; }
+    </style>
+</head>
+<body class="bg-zinc-950 text-zinc-100 flex flex-col w-full select-none sm:select-auto">
+
+    <!-- Bildirim Toast Kutusu -->
+    <div id="toast-container" class="fixed top-12 left-1/2 -translate-x-1/2 z-50 flex flex-col items-center gap-2 pointer-events-none w-[92%] max-w-sm"></div>
+
+    <!-- ========================================== -->
+    <!-- 1. GİRİŞ EKRANI (SAF MİNİMAL DM GİRİŞİ)    -->
+    <!-- ========================================== -->
+    <div id="login-screen" class="flex-1 flex items-center justify-center p-4 safe-top safe-bottom overflow-y-auto">
+        <div class="w-full max-w-sm bg-zinc-900/90 border border-zinc-800/90 rounded-3xl p-6 sm:p-7 shadow-2xl">
+            
+            <!-- Üst Logo ve Yardım Butonu -->
+            <div class="flex items-start justify-between mb-6">
+                <div class="w-10"></div>
+                <div class="flex flex-col items-center text-center">
+                    <div class="w-14 h-14 rounded-2xl bg-gradient-to-tr from-indigo-600 via-purple-600 to-pink-500 flex items-center justify-center shadow-lg shadow-indigo-500/20 mb-3">
+                        <svg class="w-7 h-7 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+                            <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+                        </svg>
+                    </div>
+                    <h1 class="text-xl font-bold tracking-tight text-white">Gizli DM</h1>
+                    <p class="text-xs text-zinc-400 mt-1">Arka planda şifreli anlık sohbet</p>
+                </div>
+                <button id="help-open-btn" type="button" title="Nasıl kullanılır?"
+                    class="w-9 h-9 rounded-full bg-zinc-800/80 hover:bg-zinc-800 text-zinc-400 hover:text-white flex items-center justify-center text-sm font-semibold transition">
+                    ?
+                </button>
+            </div>
+
+            <!-- Davet Linki İle Gelindiyse Bilgi Kartı -->
+            <div id="invite-banner" class="hidden mb-4 p-3 rounded-2xl bg-indigo-500/10 border border-indigo-500/30 flex items-center gap-2.5">
+                <svg class="w-4 h-4 text-indigo-400 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path>
+                    <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path>
+                </svg>
+                <div class="text-xs text-indigo-200 leading-snug">
+                    Davet odasına katılıyorsun. Nickname yazıp odaya gir.
+                </div>
+            </div>
+
+            <!-- Giriş Alanları -->
+            <div class="space-y-3.5">
+                <div>
+                    <label for="username-input" class="block text-xs font-medium text-zinc-400 mb-1.5 ml-1">Nickname</label>
+                    <input id="username-input" type="text" maxlength="20" autocomplete="off" placeholder="Örn: Ghost"
+                        class="w-full px-4 py-3.5 rounded-2xl bg-zinc-950 border border-zinc-800 text-sm text-white placeholder-zinc-500 focus:outline-none focus:border-indigo-500 transition">
+                </div>
+
+                <div>
+                    <div class="flex items-center justify-between mb-1.5 px-1">
+                        <label for="room-code-input" class="block text-xs font-medium text-zinc-400">Oda Kodu <span class="text-zinc-500 font-normal">(Opsiyonel)</span></label>
+                        <span class="text-[11px] text-zinc-500">Katılmak için gir</span>
+                    </div>
+                    <input id="room-code-input" type="text" maxlength="8" autocomplete="off" autocapitalize="characters" placeholder="Yeni oda için boş bırak"
+                        class="w-full px-4 py-3 rounded-2xl bg-zinc-950 border border-zinc-800 text-sm font-mono uppercase tracking-widest text-white placeholder-zinc-600 placeholder:font-sans placeholder:normal-case placeholder:tracking-normal focus:outline-none focus:border-indigo-500 transition">
+                </div>
+
+                <button id="start-chat-btn" type="button"
+                    class="w-full py-3.5 px-4 rounded-2xl bg-indigo-600 hover:bg-indigo-500 active:scale-[0.99] text-white font-semibold text-sm shadow-lg shadow-indigo-600/25 transition flex items-center justify-center gap-2 cursor-pointer">
+                    <span id="start-btn-text">Yeni Oda Kur</span>
+                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <line x1="5" y1="12" x2="19" y2="12"></line>
+                        <polyline points="12 5 19 12 12 19"></polyline>
+                    </svg>
+                </button>
+            </div>
+
+            <div class="mt-5 pt-4 border-t border-zinc-800/70 flex items-center justify-between text-[11px] text-zinc-500">
+                <span>Uçtan Uca Şifreli</span>
+                <span>P2P Bağlantı</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========================================== -->
+    <!-- 2. SOHBET EKRANI (SAF MİNİMAL DM TARZI)    -->
+    <!-- ========================================== -->
+    <div id="chat-screen" class="hidden flex-1 flex flex-col h-full w-full max-w-2xl mx-auto bg-zinc-950 sm:border-x sm:border-zinc-900">
+        
+        <!-- Üst Bar (Header) -->
+        <header class="shrink-0 safe-top bg-zinc-950/95 backdrop-blur-md border-b border-zinc-900 z-20">
+            <div class="h-16 px-3 sm:px-4 flex items-center justify-between gap-2">
+                <!-- Sol: Profil & Bağlantı Durumu -->
+                <div class="flex items-center gap-2.5 min-w-0">
+                    <div class="relative shrink-0">
+                        <div id="peer-avatar" class="w-10 h-10 rounded-full bg-gradient-to-tr from-indigo-500 to-purple-500 flex items-center justify-center text-white font-bold text-sm">
+                            ?
+                        </div>
+                        <span id="status-dot" class="absolute bottom-0 right-0 w-3 h-3 rounded-full bg-amber-500 border-2 border-zinc-950"></span>
+                    </div>
+                    <div class="min-w-0">
+                        <div class="flex items-center gap-1.5">
+                            <h2 id="peer-name-display" class="text-sm font-semibold text-white truncate">Arkadaş Bekleniyor</h2>
+                            <span id="header-lock-badge" class="hidden shrink-0 px-1.5 py-0.5 rounded-md bg-rose-500/15 border border-rose-500/30 text-[10px] font-medium text-rose-300" title="Oda kilitli">🔒</span>
+                        </div>
+                        <div class="flex items-center gap-1.5 mt-0.5">
+                            <button id="header-room-code-btn" type="button" title="Oda kodunu kopyala"
+                                class="shrink-0 inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-[10px] font-mono text-indigo-300 transition cursor-pointer">
+                                <span id="header-room-code-text">-----</span>
+                            </button>
+                            <p id="connection-status-text" class="text-[11px] text-zinc-400 truncate">Kod veya link paylaş</p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Sağ: Davet Linki, Katılımcı Listesi ve Şifreli/Normal Anahtarı -->
+                <div class="flex items-center gap-1.5 shrink-0">
+                    <!-- Tek Link Kopyala Butonu -->
+                    <button id="copy-invite-btn" type="button" title="Linki arkadaşınla paylaş"
+                        class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-indigo-600/15 hover:bg-indigo-600/25 border border-indigo-500/30 text-indigo-300 text-xs font-medium transition cursor-pointer">
+                        <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path>
+                            <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path>
+                        </svg>
+                        <span class="hidden sm:inline">Davet Linki</span>
+                        <span class="sm:hidden">Link</span>
+                    </button>
+
+                    <!-- Katılımcı Listesi (Participants) Butonu -->
+                    <button id="participants-btn" type="button" title="Sohbetteki katılımcılar"
+                        class="flex items-center gap-1 px-2.5 py-1.5 rounded-full text-zinc-300 bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-xs font-medium transition cursor-pointer">
+                        <svg class="w-3.5 h-3.5 text-zinc-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
+                            <circle cx="9" cy="7" r="4"></circle>
+                            <path d="M23 21v-2a4 4 0 0 0-3-3.87"></path>
+                            <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
+                        </svg>
+                        <span id="participant-count">1</span>
+                    </button>
+
+                    <!-- Şifreli / Normal Görünüm Anahtarı -->
+                    <button id="cipher-view-btn" type="button" title="Şifreli / Normal görünüm"
+                        class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-zinc-300 bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-xs font-medium transition cursor-pointer">
+                        <svg id="icon-eye-open" class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+                            <circle cx="12" cy="12" r="3"></circle>
+                        </svg>
+                        <svg id="icon-eye-closed" class="w-3.5 h-3.5 hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"></path>
+                            <line x1="1" y1="1" x2="23" y2="23"></line>
+                        </svg>
+                        <span id="cipher-view-label">Normal</span>
+                    </button>
+
+                    <!-- Çıkış -->
+                    <button id="leave-btn" type="button" title="Odadan çık"
+                        class="p-2 rounded-full text-zinc-400 hover:text-rose-400 hover:bg-zinc-900 transition cursor-pointer">
+                        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>
+                            <polyline points="16 17 21 12 16 7"></polyline>
+                            <line x1="21" y1="12" x2="9" y2="12"></line>
+                        </svg>
+                    </button>
+                </div>
+            </div>
+        </header>
+
+        <!-- Mesaj Akış Alanı -->
+        <main id="messages-container" class="flex-1 overflow-y-auto px-3 sm:px-5 py-4 space-y-2.5 flex flex-col">
+            <div id="empty-state" class="my-auto mx-auto max-w-xs text-center p-5 rounded-3xl bg-zinc-900/50 border border-zinc-800/60">
+                <div class="w-11 h-11 rounded-2xl bg-zinc-800/80 text-indigo-400 flex items-center justify-center mx-auto mb-3">
+                    <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+                        <path d="m9 12 2 2 4-4"></path>
+                    </svg>
+                </div>
+                <p class="text-xs font-medium text-zinc-200">Oda Hazır!</p>
+                <p class="text-[11px] text-zinc-400 mt-1.5 leading-relaxed">
+                    Oda kodunu (<span id="empty-room-code" class="font-mono font-semibold text-indigo-300">-----</span>) arkadaşınla paylaşabilir veya sağ üstteki <span class="text-indigo-300 font-medium">Davet Linki</span> butonunu kullanabilirsin.
+                </p>
+            </div>
+        </main>
+
+        <!-- Karşı Taraf Yazıyor Göstergesi -->
+        <div id="typing-indicator" class="hidden px-5 py-1.5 text-xs text-zinc-400 flex items-center gap-2 shrink-0">
+            <div class="flex items-center gap-1 bg-zinc-900 px-3 py-2 rounded-2xl border border-zinc-800/80">
+                <span class="w-1.5 h-1.5 rounded-full bg-zinc-400 dot-1"></span>
+                <span class="w-1.5 h-1.5 rounded-full bg-zinc-400 dot-2"></span>
+                <span class="w-1.5 h-1.5 rounded-full bg-zinc-400 dot-3"></span>
+            </div>
+            <span id="typing-name" class="text-[11px] text-zinc-500">yazıyor...</span>
+        </div>
+
+        <!-- Alt Mesaj Yazma Çubuğu -->
+        <footer class="shrink-0 px-3 sm:px-4 pt-2.5 safe-bottom bg-zinc-950 border-t border-zinc-900">
+            <div class="flex items-end gap-2 bg-zinc-900 border border-zinc-800 focus-within:border-zinc-700 rounded-3xl px-3.5 py-1.5 transition">
+                <textarea id="message-input" rows="1" placeholder="Mesaj yaz..."
+                    class="flex-1 bg-transparent text-sm text-white placeholder-zinc-500 focus:outline-none resize-none py-2 max-h-28 leading-snug"></textarea>
+                
+                <button id="send-btn" type="button"
+                    class="mb-0.5 px-4 py-2 rounded-full bg-indigo-600 hover:bg-indigo-500 active:scale-95 text-white text-xs font-semibold transition shrink-0 cursor-pointer">
+                    Gönder
+                </button>
+            </div>
+        </footer>
+    </div>
+
+    <!-- ========================================== -->
+    <!-- 3. NASIL KULLANILIR MODALI                 -->
+    <!-- ========================================== -->
+    <div id="help-modal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="w-full max-w-sm bg-zinc-900 border border-zinc-800 rounded-3xl p-6 shadow-2xl">
+            <div class="flex items-center justify-between mb-4">
+                <h3 class="text-base font-bold text-white">Nasıl Kullanılır?</h3>
+                <button id="help-close-btn" type="button" class="w-8 h-8 rounded-full bg-zinc-800 text-zinc-400 hover:text-white flex items-center justify-center text-sm cursor-pointer">✕</button>
+            </div>
+            <div class="space-y-3 text-xs text-zinc-300 leading-relaxed">
+                <div class="p-3 rounded-2xl bg-zinc-950 border border-zinc-800/80">
+                    <span class="font-semibold text-indigo-400">1. Arkadaşlarını Bağla:</span> Yeni oda kurduktan sonra 5 haneli <b>Oda Kodu</b>nu veya <b>Davet Linki</b>ni arkadaşınla paylaşabilirsin.
+                </div>
+                <div class="p-3 rounded-2xl bg-zinc-950 border border-zinc-800/80">
+                    <span class="font-semibold text-amber-400">2. Yanında Biri Varsa:</span> Üstteki <b>Normal / Şifreli</b> butonuna bastığın anda hem sohbet geçmişi hem de o an klavyede yazdığın harfler canlı olarak şifreli görünür.
+                </div>
+                <div class="p-3 rounded-2xl bg-zinc-950 border border-zinc-800/80">
+                    <span class="font-semibold text-emerald-400">3. Oda Kurucusu Yetkileri:</span> Üstteki kişi ikonuna basarak odadaki katılımcıları çıkarabilir veya yeni girişlere karşı <b>Odayı Kilitle</b> seçeneğini açabilirsin.
+                </div>
+            </div>
+            <button id="help-ok-btn" type="button" class="mt-5 w-full py-3 rounded-2xl bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-xs transition cursor-pointer">Anladım</button>
+        </div>
+    </div>
+
+    <!-- ========================================== -->
+    <!-- 4. KATILIMCILAR (PARTICIPANTS) MODALI      -->
+    <!-- ========================================== -->
+    <div id="participants-modal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="w-full max-w-sm bg-zinc-900 border border-zinc-800 rounded-3xl p-6 shadow-2xl">
+            <div class="flex items-center justify-between mb-4">
+                <div>
+                    <h3 class="text-base font-bold text-white">Katılımcılar</h3>
+                    <p id="participants-subtitle" class="text-[11px] text-zinc-400 mt-0.5">Odada 1 kişi var</p>
+                </div>
+                <button id="participants-close-btn" type="button" class="w-8 h-8 rounded-full bg-zinc-800 text-zinc-400 hover:text-white flex items-center justify-center text-sm cursor-pointer">✕</button>
+            </div>
+
+            <!-- Oda Kodu Bilgi & Kopyala Alanı -->
+            <div class="mb-3 p-3 rounded-2xl bg-zinc-950 border border-zinc-800/80 flex items-center justify-between">
+                <div>
+                    <span class="block text-[10px] text-zinc-500 uppercase tracking-wider">Oda Kodu</span>
+                    <span id="modal-room-code-text" class="text-sm font-mono font-bold tracking-widest text-indigo-300">-----</span>
+                </div>
+                <button id="modal-copy-code-btn" type="button"
+                    class="px-3 py-1.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-xs font-medium text-zinc-200 transition cursor-pointer">
+                    Kodu Kopyala
+                </button>
+            </div>
+
+            <!-- Oda Kurucusu Kilitleme Paneli (Sadece Kurucuya Görünür) -->
+            <div id="host-lock-panel" class="hidden mb-3 p-3 rounded-2xl bg-zinc-950 border border-zinc-800/80 flex items-center justify-between gap-2">
+                <div class="min-w-0">
+                    <p id="lock-status-title" class="text-xs font-semibold text-zinc-200">Oda Girişleri Açık</p>
+                    <p id="lock-status-desc" class="text-[11px] text-zinc-500 truncate">Yeni katılımcılar odaya girebilir</p>
+                </div>
+                <button id="toggle-room-lock-btn" type="button"
+                    class="shrink-0 px-3 py-1.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-amber-300 text-xs font-semibold transition cursor-pointer">
+                    Kilitle
+                </button>
+            </div>
+            
+            <div id="participants-list" class="space-y-2 max-h-56 overflow-y-auto pr-1"></div>
+
+            <button id="participants-invite-btn" type="button" class="mt-4 w-full py-3 rounded-2xl bg-indigo-600/20 hover:bg-indigo-600/30 border border-indigo-500/30 text-indigo-300 font-semibold text-xs transition flex items-center justify-center gap-2 cursor-pointer">
+                <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path>
+                    <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path>
+                </svg>
+                <span>Davet Linkini Paylaş</span>
+            </button>
+        </div>
+    </div>
+
+    <script>
+        // ==========================================
+        // 1. TÜRKÇE 29 HARF ŞİFRELEME MOTORU
+        // ==========================================
+        const TR_ALPHABET = "abcçdefgğhıijklmnoöprsştuüvyz";
+        const SHIFT = 3;
+
+        function shiftTurkishText(text, shiftAmount) {
+            if (!text) return "";
+            const len = TR_ALPHABET.length;
+            let result = "";
+
+            for (let i = 0; i < text.length; i++) {
+                const char = text[i];
+                const lowerChar = char.toLocaleLowerCase('tr-TR');
+                const idx = TR_ALPHABET.indexOf(lowerChar);
+
+                if (idx === -1) {
+                    result += char;
+                } else {
+                    const isUpper = (char !== lowerChar);
+                    const newIdx = ((idx + shiftAmount) % len + len) % len;
+                    const shiftedChar = TR_ALPHABET[newIdx];
+                    result += isUpper ? shiftedChar.toLocaleUpperCase('tr-TR') : shiftedChar;
+                }
+            }
+            return result;
+        }
+
+        function encryptSezar3(plainText) {
+            return shiftTurkishText(plainText, SHIFT);
+        }
+
+        function decryptSezar3(cipherText) {
+            return shiftTurkishText(cipherText, -SHIFT);
+        }
+
+        // ==========================================
+        // 2. GÜVENLİ P2P KÜTÜPHANE YÜKLEYİCİ
+        // ==========================================
+        function ensurePeerJSLoaded() {
+            return new Promise((resolve) => {
+                if (typeof window.Peer !== 'undefined') {
+                    resolve(true);
+                    return;
+                }
+                const cdnUrls = [
+                    "https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js",
+                    "https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.4/peerjs.min.js"
+                ];
+                let idx = 0;
+
+                function tryNext() {
+                    if (idx >= cdnUrls.length) {
+                        resolve(false);
+                        return;
+                    }
+                    const script = document.createElement('script');
+                    script.src = cdnUrls[idx++];
+                    script.async = true;
+                    script.onload = () => resolve(typeof window.Peer !== 'undefined');
+                    script.onerror = () => tryNext();
+                    document.head.appendChild(script);
+                }
+                tryNext();
+            });
+        }
+
+        // ==========================================
+        // 3. UYGULAMA DURUMU (STATE)
+        // ==========================================
+        const state = {
+            myId: 'u-' + Math.random().toString(36).substring(2, 9),
+            myName: "",
+            roomId: "",
+            isHost: true,
+            isRoomLocked: false,
+            wasKickedOrLocked: false,
+            pendingKickId: null,
+            peer: null,
+            hostConn: null,
+            guestConnections: new Map(),
+            participants: [],
+            isConnected: false,
+            isCipherOnlyMode: false,
+            draftPlain: "",
+            isComposing: false,
+            revealedMsgIds: new Set(),
+            messages: [],
+            broadcastChannel: null
+        };
+
+        const loginScreen = document.getElementById('login-screen');
+        const chatScreen = document.getElementById('chat-screen');
+        const usernameInput = document.getElementById('username-input');
+        const roomCodeInput = document.getElementById('room-code-input');
+        const startChatBtn = document.getElementById('start-chat-btn');
+        const startBtnText = document.getElementById('start-btn-text');
+        const inviteBanner = document.getElementById('invite-banner');
+
+        const peerAvatar = document.getElementById('peer-avatar');
+        const peerNameDisplay = document.getElementById('peer-name-display');
+        const headerLockBadge = document.getElementById('header-lock-badge');
+        const headerRoomCodeBtn = document.getElementById('header-room-code-btn');
+        const headerRoomCodeText = document.getElementById('header-room-code-text');
+        const statusDot = document.getElementById('status-dot');
+        const connectionStatusText = document.getElementById('connection-status-text');
+
+        const copyInviteBtn = document.getElementById('copy-invite-btn');
+        const participantsBtn = document.getElementById('participants-btn');
+        const participantCountEl = document.getElementById('participant-count');
+        const cipherViewBtn = document.getElementById('cipher-view-btn');
+        const iconEyeOpen = document.getElementById('icon-eye-open');
+        const iconEyeClosed = document.getElementById('icon-eye-closed');
+        const cipherViewLabel = document.getElementById('cipher-view-label');
+        const leaveBtn = document.getElementById('leave-btn');
+
+        const messagesContainer = document.getElementById('messages-container');
+        const emptyState = document.getElementById('empty-state');
+        const emptyRoomCode = document.getElementById('empty-room-code');
+        const typingIndicator = document.getElementById('typing-indicator');
+        const typingName = document.getElementById('typing-name');
+        const messageInput = document.getElementById('message-input');
+        const sendBtn = document.getElementById('send-btn');
+
+        const helpModal = document.getElementById('help-modal');
+        const helpOpenBtn = document.getElementById('help-open-btn');
+        const helpCloseBtn = document.getElementById('help-close-btn');
+        const helpOkBtn = document.getElementById('help-ok-btn');
+
+        const participantsModal = document.getElementById('participants-modal');
+        const participantsCloseBtn = document.getElementById('participants-close-btn');
+        const participantsSubtitle = document.getElementById('participants-subtitle');
+        const modalRoomCodeText = document.getElementById('modal-room-code-text');
+        const modalCopyCodeBtn = document.getElementById('modal-copy-code-btn');
+        const hostLockPanel = document.getElementById('host-lock-panel');
+        const lockStatusTitle = document.getElementById('lock-status-title');
+        const lockStatusDesc = document.getElementById('lock-status-desc');
+        const toggleRoomLockBtn = document.getElementById('toggle-room-lock-btn');
+        const participantsList = document.getElementById('participants-list');
+        const participantsInviteBtn = document.getElementById('participants-invite-btn');
+
+        helpOpenBtn.addEventListener('click', () => helpModal.classList.remove('hidden'));
+        helpCloseBtn.addEventListener('click', () => helpModal.classList.add('hidden'));
+        helpOkBtn.addEventListener('click', () => helpModal.classList.add('hidden'));
+        helpModal.addEventListener('click', (e) => {
+            if (e.target === helpModal) helpModal.classList.add('hidden');
+        });
+
+        participantsBtn.addEventListener('click', () => {
+            state.pendingKickId = null;
+            updateLockUI();
+            renderParticipantsList();
+            participantsModal.classList.remove('hidden');
+        });
+        participantsCloseBtn.addEventListener('click', () => {
+            state.pendingKickId = null;
+            participantsModal.classList.add('hidden');
+        });
+        participantsModal.addEventListener('click', (e) => {
+            if (e.target === participantsModal) {
+                state.pendingKickId = null;
+                participantsModal.classList.add('hidden');
+            }
+        });
+        participantsInviteBtn.addEventListener('click', () => {
+            shareOrCopyInvite();
+        });
+
+        function copyRoomCode() {
+            if (!state.roomId) return;
+            const ok = copyTextSafe(state.roomId);
+            if (ok) {
+                showToast(`Oda kodu kopyalandı: ${state.roomId}`);
+            } else {
+                showToast(`Oda Kodu: ${state.roomId}`);
+            }
+        }
+
+        headerRoomCodeBtn.addEventListener('click', copyRoomCode);
+        modalCopyCodeBtn.addEventListener('click', copyRoomCode);
+        toggleRoomLockBtn.addEventListener('click', toggleRoomLock);
+
+        function showToast(message) {
+            const container = document.getElementById('toast-container');
+            if (!container) return;
+            const toast = document.createElement('div');
+            toast.className = "px-4 py-2.5 rounded-2xl bg-zinc-900/95 border border-zinc-700/80 text-xs font-medium text-white shadow-xl backdrop-blur-md text-center msg-animate";
+            toast.textContent = message;
+            container.appendChild(toast);
+            setTimeout(() => {
+                toast.style.opacity = '0';
+                toast.style.transition = 'opacity 0.25s ease';
+                setTimeout(() => toast.remove(), 260);
+            }, 2600);
+        }
+
+        function copyTextSafe(text) {
+            try {
+                const textarea = document.createElement('textarea');
+                textarea.value = text;
+                textarea.setAttribute('readonly', '');
+                textarea.style.position = 'fixed';
+                textarea.style.top = '-9999px';
+                document.body.appendChild(textarea);
+                textarea.select();
+                document.execCommand('copy');
+                document.body.removeChild(textarea);
+                return true;
+            } catch (err) {
+                return false;
+            }
+        }
+
+        function generateRoomCode() {
+            const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+            let code = '';
+            for (let i = 0; i < 5; i++) {
+                code += chars.charAt(Math.floor(Math.random() * chars.length));
+            }
+            return code;
+        }
+
+        function normalizeRoomCode(raw) {
+            return (raw || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+        }
+
+        function buildInviteUrl() {
+            const baseUrl = window.location.href.split('#')[0];
+            return `${baseUrl}#oda=${state.roomId}`;
+        }
+
+        function syncJoinButtonState() {
+            const clean = normalizeRoomCode(roomCodeInput.value);
+            if (roomCodeInput.value !== clean) {
+                roomCodeInput.value = clean;
+            }
+
+            if (clean.length > 0) {
+                startBtnText.textContent = 'Odaya Katıl';
+                startChatBtn.className = "w-full py-3.5 px-4 rounded-2xl bg-emerald-600 hover:bg-emerald-500 active:scale-[0.99] text-white font-semibold text-sm shadow-lg shadow-emerald-600/25 transition flex items-center justify-center gap-2 cursor-pointer";
+            } else {
+                state.roomId = "";
+                state.isHost = true;
+                inviteBanner.classList.add('hidden');
+                startBtnText.textContent = 'Yeni Oda Kur';
+                startChatBtn.className = "w-full py-3.5 px-4 rounded-2xl bg-indigo-600 hover:bg-indigo-500 active:scale-[0.99] text-white font-semibold text-sm shadow-lg shadow-indigo-600/25 transition flex items-center justify-center gap-2 cursor-pointer";
+            }
+        }
+
+        function checkInitialRoomHash() {
+            try {
+                const savedNick = localStorage.getItem('gizm_username');
+                if (savedNick) {
+                    usernameInput.value = savedNick;
+                }
+            } catch (e) {}
+
+            const hash = window.location.hash || '';
+            const match = hash.match(/oda=([a-zA-Z0-9_-]+)/);
+            if (match && match[1]) {
+                const codeFromHash = normalizeRoomCode(match[1]);
+                state.roomId = codeFromHash;
+                state.isHost = false;
+                roomCodeInput.value = codeFromHash;
+                inviteBanner.classList.remove('hidden');
+            }
+            syncJoinButtonState();
+        }
+
+        ['input', 'keyup', 'change', 'paste'].forEach((evtName) => {
+            roomCodeInput.addEventListener(evtName, () => {
+                setTimeout(syncJoinButtonState, 0);
+            });
+        });
+
+        function enterChatRoom() {
+            const name = usernameInput.value.trim();
+            if (!name) {
+                showToast("Lütfen önce bir nickname yaz.");
+                usernameInput.focus();
+                return;
+            }
+
+            try {
+                localStorage.setItem('gizm_username', name);
+            } catch (e) {}
+
+            state.myName = name;
+            state.messages = [];
+            state.revealedMsgIds.clear();
+            state.isCipherOnlyMode = false;
+            state.isRoomLocked = false;
+            state.wasKickedOrLocked = false;
+            state.pendingKickId = null;
+            state.draftPlain = "";
+            messageInput.value = "";
+
+            const typedCode = normalizeRoomCode(roomCodeInput.value);
+            if (typedCode.length > 0) {
+                state.roomId = typedCode;
+                state.isHost = false;
+            } else {
+                state.roomId = generateRoomCode();
+                state.isHost = true;
+            }
+
+            headerRoomCodeText.textContent = state.roomId;
+            emptyRoomCode.textContent = state.roomId;
+            modalRoomCodeText.textContent = state.roomId;
+
+            state.participants = [{
+                id: state.myId,
+                name: state.myName,
+                isHost: state.isHost
+            }];
+
+            try {
+                window.location.hash = `oda=${state.roomId}`;
+            } catch (e) {}
+
+            loginScreen.classList.add('hidden');
+            chatScreen.classList.remove('hidden');
+
+            updateCipherViewUI();
+            updateLockUI();
+            syncParticipantsUI();
+            renderMessages();
+            initPeerConnection();
+            initSameBrowserChannel();
+        }
+
+        startChatBtn.addEventListener('click', enterChatRoom);
+        usernameInput.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                enterChatRoom();
+            }
+        });
+        roomCodeInput.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                enterChatRoom();
+            }
+        });
+
+        async function initPeerConnection() {
+            cleanupConnections();
+
+            const peerLoaded = await ensurePeerJSLoaded();
+            if (!peerLoaded) {
+                updateConnectionStatus('waiting', 'Kod veya link paylaş');
+                return;
+            }
+
+            const hostPeerId = `gizm-room-${state.roomId}`;
+            updateConnectionStatus('connecting', 'Bağlantı hazırlanıyor...');
+
+            try {
+                if (state.isHost) {
+                    state.peer = new window.Peer(hostPeerId, { debug: 0 });
+
+                    state.peer.on('open', () => {
+                        state.participants = [{ id: state.myId, name: state.myName, isHost: true }];
+                        syncParticipantsUI();
+                        updateConnectionStatus('waiting', 'Kod veya link paylaş');
+                    });
+
+                    state.peer.on('connection', (connection) => {
+                        setupHostGuestConnection(connection);
+                    });
+
+                    state.peer.on('error', (err) => {
+                        if (err && err.type === 'unavailable-id') {
+                            state.isHost = false;
+                            initPeerConnection();
+                        } else {
+                            updateConnectionStatus('waiting', 'Kod veya link paylaş');
+                        }
+                    });
+                } else {
+                    state.peer = new window.Peer(undefined, { debug: 0 });
+
+                    state.peer.on('open', () => {
+                        updateConnectionStatus('connecting', 'Odaya bağlanılıyor...');
+                        const connection = state.peer.connect(hostPeerId, { reliable: true });
+                        setupGuestToHostConnection(connection);
+                    });
+
+                    state.peer.on('error', (err) => {
+                        if (err && err.type === 'peer-unavailable') {
+                            updateConnectionStatus('waiting', 'Oda bulunamadı');
+                            showToast("Bu kodla aktif bir oda bulunamadı.");
+                        } else {
+                            updateConnectionStatus('waiting', 'Oda kurucusu bekleniyor...');
+                        }
+                    });
+                }
+            } catch (e) {
+                updateConnectionStatus('waiting', 'Kod veya link paylaş');
+            }
+        }
+
+        function setupHostGuestConnection(connection) {
+            connection.on('open', () => {
+                if (state.isRoomLocked) {
+                    try { connection.send({ type: 'ROOM_LOCKED' }); } catch (e) {}
+                    setTimeout(() => {
+                        try { connection.close(); } catch (e) {}
+                    }, 300);
+                    return;
+                }
+
+                state.guestConnections.set(connection.peer, {
+                    conn: connection,
+                    id: connection.peer,
+                    name: 'Misafir'
+                });
+                broadcastParticipantsFromHost();
+            });
+
+            connection.on('data', (packet) => {
+                if (!packet || !packet.type) return;
+
+                if (packet.type === 'HELLO') {
+                    if (state.isRoomLocked) {
+                        try { connection.send({ type: 'ROOM_LOCKED' }); } catch (e) {}
+                        setTimeout(() => {
+                            try { connection.close(); } catch (e) {}
+                        }, 300);
+                        return;
+                    }
+
+                    const userId = packet.senderId || connection.peer;
+                    const userName = packet.sender || 'Arkadaşın';
+                    state.guestConnections.set(connection.peer, {
+                        conn: connection,
+                        id: userId,
+                        name: userName
+                    });
+                    broadcastParticipantsFromHost();
+                    showToast(`${userName} sohbete katıldı!`);
+                    return;
+                }
+
+                relayPacketToOtherGuests(connection.peer, packet);
+                handleIncomingPacket(packet);
+            });
+
+            connection.on('close', () => {
+                const leaving = state.guestConnections.get(connection.peer);
+                if (!leaving) return;
+                state.guestConnections.delete(connection.peer);
+                typingIndicator.classList.add('hidden');
+                broadcastParticipantsFromHost();
+                if (leaving.name) {
+                    showToast(`${leaving.name} sohbetten ayrıldı.`);
+                }
+            });
+        }
+
+        function broadcastParticipantsFromHost() {
+            const list = [{ id: state.myId, name: state.myName, isHost: true }];
+            state.guestConnections.forEach((guest) => {
+                list.push({ id: guest.id, name: guest.name, isHost: false });
+            });
+            state.participants = list;
+            syncParticipantsUI();
+
+            const updatePacket = {
+                type: 'PARTICIPANTS_UPDATE',
+                participants: list,
+                isLocked: state.isRoomLocked
+            };
+            state.guestConnections.forEach((guest) => {
+                try { guest.conn.send(updatePacket); } catch (e) {}
+            });
+        }
+
+        function relayPacketToOtherGuests(sourcePeerId, packet) {
+            state.guestConnections.forEach((guest, peerId) => {
+                if (peerId !== sourcePeerId) {
+                    try { guest.conn.send(packet); } catch (e) {}
+                }
+            });
+        }
+
+        function toggleRoomLock() {
+            if (!state.isHost) return;
+            state.isRoomLocked = !state.isRoomLocked;
+            updateLockUI();
+
+            const lockPacket = {
+                type: 'ROOM_LOCK_STATUS',
+                isLocked: state.isRoomLocked,
+                _tabSenderId: state.myId
+            };
+            dispatchPacketToRoom(lockPacket);
+
+            showToast(state.isRoomLocked ? "Oda kilitlendi. Yeni girişler kapatıldı." : "Oda kilidi açıldı.");
+        }
+
+        function updateLockUI() {
+            if (state.isRoomLocked) {
+                headerLockBadge.classList.remove('hidden');
+            } else {
+                headerLockBadge.classList.add('hidden');
+            }
+
+            if (state.isHost) {
+                hostLockPanel.classList.remove('hidden');
+                if (state.isRoomLocked) {
+                    lockStatusTitle.textContent = "Oda Kilitli 🔒";
+                    lockStatusDesc.textContent = "Yeni katılımcı girişleri kapalı";
+                    toggleRoomLockBtn.textContent = "Kilidi Aç";
+                    toggleRoomLockBtn.className = "shrink-0 px-3 py-1.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-emerald-300 text-xs font-semibold transition cursor-pointer";
+                } else {
+                    lockStatusTitle.textContent = "Oda Girişleri Açık";
+                    lockStatusDesc.textContent = "Yeni katılımcılar odaya girebilir";
+                    toggleRoomLockBtn.textContent = "Kilitle";
+                    toggleRoomLockBtn.className = "shrink-0 px-3 py-1.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-amber-300 text-xs font-semibold transition cursor-pointer";
+                }
+            } else {
+                hostLockPanel.classList.add('hidden');
+            }
+        }
+
+        function kickParticipant(targetId, targetName) {
+            if (!state.isHost || !targetId || targetId === state.myId) return;
+
+            let kickedConn = null;
+            let kickedPeerKey = null;
+
+            state.guestConnections.forEach((guest, peerKey) => {
+                if (guest.id === targetId || peerKey === targetId) {
+                    kickedConn = guest.conn;
+                    kickedPeerKey = peerKey;
+                }
+            });
+
+            if (kickedConn) {
+                try { kickedConn.send({ type: 'KICKED' }); } catch (e) {}
+                if (kickedPeerKey) {
+                    state.guestConnections.delete(kickedPeerKey);
+                }
+                setTimeout(() => {
+                    try { kickedConn.close(); } catch (e) {}
+                }, 250);
+            }
+
+            if (state.broadcastChannel) {
+                try {
+                    state.broadcastChannel.postMessage({
+                        type: 'KICKED',
+                        targetId: targetId,
+                        _tabSenderId: state.myId
+                    });
+                } catch (e) {}
+            }
+
+            state.pendingKickId = null;
+            state.participants = state.participants.filter(p => p.id !== targetId);
+            broadcastParticipantsFromHost();
+            showToast(`${targetName || 'Katılımcı'} odadan atıldı.`);
+        }
+
+        function forceExitToLogin(reasonText) {
+            state.wasKickedOrLocked = true;
+            cleanupConnections();
+            state.messages = [];
+            state.participants = [];
+            state.roomId = "";
+            state.isHost = true;
+            state.isRoomLocked = false;
+            state.pendingKickId = null;
+            state.draftPlain = "";
+            messageInput.value = "";
+            roomCodeInput.value = "";
+            inviteBanner.classList.add('hidden');
+            syncJoinButtonState();
+            participantsModal.classList.add('hidden');
+            helpModal.classList.add('hidden');
+            try {
+                window.location.hash = "";
+            } catch (e) {}
+            chatScreen.classList.add('hidden');
+            loginScreen.classList.remove('hidden');
+            showToast(reasonText);
+        }
+
+        function setupGuestToHostConnection(connection) {
+            state.hostConn = connection;
+
+            connection.on('open', () => {
+                state.isConnected = true;
+                connection.send({
+                    type: 'HELLO',
+                    senderId: state.myId,
+                    sender: state.myName
+                });
+                updateConnectionStatus('connected', 'Çevrimiçi • Şifreli Hat');
+                showToast("Odaya bağlandın!");
+            });
+
+            connection.on('data', (packet) => {
+                handleIncomingPacket(packet);
+            });
+
+            connection.on('close', () => {
+                if (state.wasKickedOrLocked) return;
+                state.isConnected = false;
+                typingIndicator.classList.add('hidden');
+                state.participants = [{ id: state.myId, name: state.myName, isHost: false }];
+                syncParticipantsUI();
+                updateConnectionStatus('waiting', 'Oda bağlantısı kapandı');
+                showToast("Oda bağlantısı kapandı.");
+            });
+        }
+
+        function initSameBrowserChannel() {
+            try {
+                if (typeof BroadcastChannel === 'undefined') return;
+                state.broadcastChannel = new BroadcastChannel(`gizm_chan_${state.roomId}`);
+                state.broadcastChannel.onmessage = (event) => {
+                    const packet = event.data;
+                    if (!packet || packet._tabSenderId === state.myId) return;
+
+                    if (packet.type === 'KICKED' && packet.targetId === state.myId) {
+                        forceExitToLogin("Oda kurucusu tarafından odadan çıkarıldın.");
+                        return;
+                    }
+
+                    if (packet.type === 'TAB_JOIN') {
+                        if (state.isHost && state.isRoomLocked) {
+                            state.broadcastChannel.postMessage({
+                                type: 'ROOM_LOCKED',
+                                targetId: packet.senderId,
+                                _tabSenderId: state.myId
+                            });
+                            return;
+                        }
+                        addParticipantLocally(packet.senderId, packet.sender, false);
+                        state.broadcastChannel.postMessage({
+                            type: 'TAB_HERE',
+                            senderId: state.myId,
+                            sender: state.myName,
+                            isHost: state.isHost,
+                            isLocked: state.isRoomLocked,
+                            _tabSenderId: state.myId
+                        });
+                        return;
+                    }
+                    if (packet.type === 'ROOM_LOCKED' && packet.targetId === state.myId) {
+                        forceExitToLogin("Bu oda kurucu tarafından kilitlenmiş.");
+                        return;
+                    }
+                    if (packet.type === 'TAB_HERE') {
+                        addParticipantLocally(packet.senderId, packet.sender, !!packet.isHost);
+                        if (typeof packet.isLocked === 'boolean') {
+                            state.isRoomLocked = packet.isLocked;
+                            updateLockUI();
+                        }
+                        return;
+                    }
+                    if (packet.type === 'TAB_LEAVE') {
+                        state.participants = state.participants.filter(p => p.id !== packet.senderId);
+                        syncParticipantsUI();
+                        return;
+                    }
+
+                    handleIncomingPacket(packet);
+                };
+
+                state.broadcastChannel.postMessage({
+                    type: 'TAB_JOIN',
+                    senderId: state.myId,
+                    sender: state.myName,
+                    _tabSenderId: state.myId
+                });
+            } catch (e) {}
+        }
+
+        function addParticipantLocally(id, name, isHost) {
+            if (!id) return;
+            const exists = state.participants.some(p => p.id === id);
+            if (!exists) {
+                state.participants.push({ id, name: name || 'Arkadaşın', isHost });
+                syncParticipantsUI();
+            }
+        }
+
+        function cleanupConnections() {
+            if (state.broadcastChannel) {
+                try {
+                    state.broadcastChannel.postMessage({
+                        type: 'TAB_LEAVE',
+                        senderId: state.myId,
+                        _tabSenderId: state.myId
+                    });
+                } catch (e) {}
+            }
+            try { if (state.hostConn) state.hostConn.close(); } catch (e) {}
+            state.guestConnections.forEach((g) => {
+                try { g.conn.close(); } catch (e) {}
+            });
+            state.guestConnections.clear();
+            try { if (state.peer) state.peer.destroy(); } catch (e) {}
+            try { if (state.broadcastChannel) state.broadcastChannel.close(); } catch (e) {}
+
+            state.hostConn = null;
+            state.peer = null;
+            state.broadcastChannel = null;
+            state.isConnected = false;
+        }
+
+        function syncParticipantsUI() {
+            const total = state.participants.length || 1;
+            participantCountEl.textContent = total;
+            participantsSubtitle.textContent = `Odada ${total} kişi aktif`;
+
+            const others = state.participants.filter(p => p.id !== state.myId);
+            if (others.length === 0) {
+                peerNameDisplay.textContent = "Arkadaş Bekleniyor";
+                peerAvatar.textContent = "?";
+                statusDot.className = "absolute bottom-0 right-0 w-3 h-3 rounded-full bg-amber-500 border-2 border-zinc-950";
+                connectionStatusText.textContent = "Kod veya link paylaş";
+            } else if (others.length === 1) {
+                const friend = others[0];
+                peerNameDisplay.textContent = friend.name;
+                peerAvatar.textContent = friend.name.charAt(0).toLocaleUpperCase('tr-TR');
+                statusDot.className = "absolute bottom-0 right-0 w-3 h-3 rounded-full bg-emerald-500 border-2 border-zinc-950";
+                connectionStatusText.textContent = "Çevrimiçi";
+            } else {
+                peerNameDisplay.textContent = `Grup (${total} kişi)`;
+                peerAvatar.textContent = total.toString();
+                statusDot.className = "absolute bottom-0 right-0 w-3 h-3 rounded-full bg-emerald-500 border-2 border-zinc-950";
+                connectionStatusText.textContent = others.map(o => o.name).join(', ');
+            }
+
+            if (!participantsModal.classList.contains('hidden')) {
+                renderParticipantsList();
+            }
+        }
+
+        function renderParticipantsList() {
+            participantsList.innerHTML = "";
+            state.participants.forEach((person) => {
+                const isMe = person.id === state.myId;
+                const row = document.createElement('div');
+                row.className = "flex items-center justify-between gap-2 p-3 rounded-2xl bg-zinc-950 border border-zinc-800/80";
+
+                const left = document.createElement('div');
+                left.className = "flex items-center gap-3 min-w-0";
+
+                const avatar = document.createElement('div');
+                avatar.className = isMe
+                    ? "w-9 h-9 rounded-full bg-indigo-600/30 border border-indigo-500/40 text-indigo-300 flex items-center justify-center font-bold text-xs shrink-0"
+                    : "w-9 h-9 rounded-full bg-emerald-600/20 border border-emerald-500/30 text-emerald-300 flex items-center justify-center font-bold text-xs shrink-0";
+                avatar.textContent = (person.name || '?').charAt(0).toLocaleUpperCase('tr-TR');
+
+                const info = document.createElement('div');
+                info.className = "min-w-0";
+
+                const nameRow = document.createElement('div');
+                nameRow.className = "flex items-center gap-1.5";
+
+                const nameEl = document.createElement('span');
+                nameEl.className = "text-xs font-semibold text-white truncate";
+                nameEl.textContent = person.name;
+                nameRow.appendChild(nameEl);
+
+                if (isMe) {
+                    const meBadge = document.createElement('span');
+                    meBadge.className = "px-1.5 py-0.5 rounded-md bg-zinc-800 text-[10px] text-zinc-300 shrink-0";
+                    meBadge.textContent = "Sen";
+                    nameRow.appendChild(meBadge);
+                }
+
+                const roleEl = document.createElement('p');
+                roleEl.className = "text-[11px] text-zinc-500";
+                roleEl.textContent = person.isHost ? "Oda Kurucusu" : "Katılımcı";
+
+                info.appendChild(nameRow);
+                info.appendChild(roleEl);
+                left.appendChild(avatar);
+                left.appendChild(info);
+
+                const rightControls = document.createElement('div');
+                rightControls.className = "flex items-center gap-2 shrink-0";
+
+                if (state.isHost && !isMe) {
+                    const isConfirming = state.pendingKickId === person.id;
+                    const kickBtn = document.createElement('button');
+                    kickBtn.type = "button";
+                    kickBtn.className = isConfirming
+                        ? "px-2.5 py-1.5 rounded-xl bg-rose-600 text-white text-[11px] font-semibold transition cursor-pointer"
+                        : "px-2.5 py-1.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 text-rose-300 text-[11px] font-medium transition cursor-pointer";
+                    kickBtn.textContent = isConfirming ? "Onayla" : "At";
+
+                    kickBtn.addEventListener('click', () => {
+                        if (state.pendingKickId === person.id) {
+                            kickParticipant(person.id, person.name);
+                        } else {
+                            state.pendingKickId = person.id;
+                            renderParticipantsList();
+                            setTimeout(() => {
+                                if (state.pendingKickId === person.id) {
+                                    state.pendingKickId = null;
+                                    if (!participantsModal.classList.contains('hidden')) {
+                                        renderParticipantsList();
+                                    }
+                                }
+                            }, 3000);
+                        }
+                    });
+                    rightControls.appendChild(kickBtn);
+                } else {
+                    const statusBadge = document.createElement('span');
+                    statusBadge.className = "flex items-center gap-1.5 text-[11px] text-emerald-400";
+                    statusBadge.innerHTML = '<span class="w-2 h-2 rounded-full bg-emerald-500"></span>Aktif';
+                    rightControls.appendChild(statusBadge);
+                }
+
+                row.appendChild(left);
+                row.appendChild(rightControls);
+                participantsList.appendChild(row);
+            });
+        }
+
+        function updateConnectionStatus(mode, text) {
+            if (state.participants.length > 1) return;
+            connectionStatusText.textContent = text;
+            if (mode === 'connecting') {
+                statusDot.className = "absolute bottom-0 right-0 w-3 h-3 rounded-full bg-indigo-500 animate-pulse border-2 border-zinc-950";
+            } else {
+                statusDot.className = "absolute bottom-0 right-0 w-3 h-3 rounded-full bg-amber-500 border-2 border-zinc-950";
+            }
+        }
+
+        async function shareOrCopyInvite() {
+            const url = buildInviteUrl();
+            if (navigator.share) {
+                try {
+                    await navigator.share({
+                        title: 'Gizli DM Odası',
+                        text: 'Gizli sohbet odama katıl:',
+                        url: url
+                    });
+                    return;
+                } catch (e) {}
+            }
+            const ok = copyTextSafe(url);
+            if (ok) {
+                showToast("Davet linki kopyalandı! Arkadaşınla paylaşabilirsin.");
+            } else {
+                showToast("Oda Kodu: " + state.roomId);
+            }
+        }
+
+        copyInviteBtn.addEventListener('click', shareOrCopyInvite);
+
+        function updateCipherViewUI() {
+            if (state.isCipherOnlyMode) {
+                cipherViewBtn.className = "flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-amber-500/20 border border-amber-500/40 text-amber-300 text-xs font-semibold transition cursor-pointer";
+                iconEyeOpen.classList.add('hidden');
+                iconEyeClosed.classList.remove('hidden');
+                cipherViewLabel.textContent = "Şifreli";
+                messageInput.placeholder = "Şifreli yazılıyor...";
+            } else {
+                cipherViewBtn.className = "flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-zinc-300 bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-xs font-medium transition cursor-pointer";
+                iconEyeClosed.classList.add('hidden');
+                iconEyeOpen.classList.remove('hidden');
+                cipherViewLabel.textContent = "Normal";
+                messageInput.placeholder = "Mesaj yaz...";
+            }
+        }
+
+        function syncInputDisplayWithMode() {
+            const selStart = messageInput.selectionStart || 0;
+            const selEnd = messageInput.selectionEnd || 0;
+            messageInput.value = state.isCipherOnlyMode
+                ? encryptSezar3(state.draftPlain)
+                : state.draftPlain;
+            try {
+                messageInput.setSelectionRange(selStart, selEnd);
+            } catch (e) {}
+            messageInput.style.height = 'auto';
+            messageInput.style.height = Math.min(messageInput.scrollHeight, 112) + 'px';
+        }
+
+        cipherViewBtn.addEventListener('click', () => {
+            state.isCipherOnlyMode = !state.isCipherOnlyMode;
+            updateCipherViewUI();
+            syncInputDisplayWithMode();
+            renderMessages();
+            showToast(state.isCipherOnlyMode ? "Şifreli mod: Yazdıkların ve sohbet gizlendi" : "Normal mod: Yazdıkların ve sohbet çözüldü");
+        });
+
+        leaveBtn.addEventListener('click', () => {
+            cleanupConnections();
+            state.messages = [];
+            state.participants = [];
+            state.roomId = "";
+            state.isHost = true;
+            state.isRoomLocked = false;
+            state.wasKickedOrLocked = false;
+            state.pendingKickId = null;
+            state.draftPlain = "";
+            messageInput.value = "";
+            roomCodeInput.value = "";
+            inviteBanner.classList.add('hidden');
+            startBtnText.textContent = "Yeni Oda Kur";
+            try {
+                window.location.hash = "";
+            } catch (e) {}
+            chatScreen.classList.add('hidden');
+            loginScreen.classList.remove('hidden');
+        });
+
+        function applyLiveInputEncryption() {
+            const newDisplayed = messageInput.value;
+
+            if (!state.isCipherOnlyMode) {
+                state.draftPlain = newDisplayed;
+                return;
+            }
+
+            const oldDisplayed = encryptSezar3(state.draftPlain);
+            let prefixLen = 0;
+            const minLen = Math.min(oldDisplayed.length, newDisplayed.length);
+            while (prefixLen < minLen && oldDisplayed[prefixLen] === newDisplayed[prefixLen]) {
+                prefixLen++;
+            }
+
+            let suffixLen = 0;
+            const maxSuffix = Math.min(oldDisplayed.length - prefixLen, newDisplayed.length - prefixLen);
+            while (
+                suffixLen < maxSuffix &&
+                oldDisplayed[oldDisplayed.length - 1 - suffixLen] === newDisplayed[newDisplayed.length - 1 - suffixLen]
+            ) {
+                suffixLen++;
+            }
+
+            const insertedPlain = newDisplayed.slice(prefixLen, newDisplayed.length - suffixLen);
+            state.draftPlain =
+                state.draftPlain.slice(0, prefixLen) +
+                insertedPlain +
+                state.draftPlain.slice(state.draftPlain.length - suffixLen);
+
+            const cursorStart = messageInput.selectionStart || 0;
+            const cursorEnd = messageInput.selectionEnd || 0;
+            messageInput.value = encryptSezar3(state.draftPlain);
+            try {
+                messageInput.setSelectionRange(cursorStart, cursorEnd);
+            } catch (e) {}
+        }
+
+        messageInput.addEventListener('compositionstart', () => {
+            state.isComposing = true;
+        });
+
+        messageInput.addEventListener('compositionend', () => {
+            state.isComposing = false;
+            applyLiveInputEncryption();
+        });
+
+        let typingEmitTimer = null;
+        messageInput.addEventListener('input', (e) => {
+            if (!e.isComposing && !state.isComposing) {
+                applyLiveInputEncryption();
+            }
+
+            messageInput.style.height = 'auto';
+            messageInput.style.height = Math.min(messageInput.scrollHeight, 112) + 'px';
+
+            sendControlPacket({ type: 'TYPING', isTyping: true });
+            clearTimeout(typingEmitTimer);
+            typingEmitTimer = setTimeout(() => {
+                sendControlPacket({ type: 'TYPING', isTyping: false });
+            }, 1200);
+        });
+
+        messageInput.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault();
+                submitMessage();
+            }
+        });
+
+        sendBtn.addEventListener('click', submitMessage);
+
+        function submitMessage() {
+            if (state.isComposing) {
+                state.isComposing = false;
+                applyLiveInputEncryption();
+            }
+
+            const plainText = state.draftPlain.trim();
+            if (!plainText) return;
+
+            state.draftPlain = "";
+            messageInput.value = "";
+            messageInput.style.height = 'auto';
+            sendControlPacket({ type: 'TYPING', isTyping: false });
+
+            const cipherText = encryptSezar3(plainText);
+            const msgObj = {
+                id: Date.now() + '-' + Math.random().toString(36).substring(2, 6),
+                senderId: state.myId,
+                sender: state.myName,
+                plain: plainText,
+                cipher: cipherText,
+                time: getCurrentTime(),
+                isMine: true
+            };
+
+            state.messages.push(msgObj);
+            renderMessages();
+
+            const packet = {
+                type: 'CHAT_MSG',
+                senderId: state.myId,
+                sender: state.myName,
+                cipher: cipherText,
+                _tabSenderId: state.myId
+            };
+
+            dispatchPacketToRoom(packet);
+        }
+
+        function sendControlPacket(data) {
+            const packet = {
+                ...data,
+                senderId: state.myId,
+                sender: state.myName,
+                _tabSenderId: state.myId
+            };
+            dispatchPacketToRoom(packet);
+        }
+
+        function dispatchPacketToRoom(packet) {
+            if (state.isHost) {
+                state.guestConnections.forEach((guest) => {
+                    try { guest.conn.send(packet); } catch (e) {}
+                });
+            } else if (state.hostConn && state.isConnected) {
+                try { state.hostConn.send(packet); } catch (e) {}
+            }
+            if (state.broadcastChannel) {
+                try { state.broadcastChannel.postMessage(packet); } catch (e) {}
+            }
+        }
+
+        function handleIncomingPacket(packet) {
+            if (!packet || !packet.type) return;
+
+            if (packet.type === 'ROOM_LOCKED') {
+                forceExitToLogin("Bu oda kurucu tarafından kilitlenmiş.");
+            } else if (packet.type === 'KICKED') {
+                forceExitToLogin("Oda kurucusu tarafından odadan çıkarıldın.");
+            } else if (packet.type === 'ROOM_LOCK_STATUS') {
+                state.isRoomLocked = !!packet.isLocked;
+                updateLockUI();
+                showToast(state.isRoomLocked ? "Oda kurucusu odayı kilitledi." : "Oda kilidi açıldı.");
+            } else if (packet.type === 'PARTICIPANTS_UPDATE') {
+                if (Array.isArray(packet.participants)) {
+                    state.participants = packet.participants;
+                    if (typeof packet.isLocked === 'boolean') {
+                        state.isRoomLocked = packet.isLocked;
+                        updateLockUI();
+                    }
+                    syncParticipantsUI();
+                }
+            } else if (packet.type === 'TYPING') {
+                if (packet.isTyping) {
+                    typingName.textContent = `${packet.sender || 'Arkadaşın'} yazıyor...`;
+                    typingIndicator.classList.remove('hidden');
+                    scrollToBottom();
+                } else {
+                    typingIndicator.classList.add('hidden');
+                }
+            } else if (packet.type === 'CHAT_MSG') {
+                typingIndicator.classList.add('hidden');
+                if (packet.senderId) {
+                    addParticipantLocally(packet.senderId, packet.sender, false);
+                }
+                receiveEncryptedMessage(packet.sender || "Arkadaşın", packet.cipher);
+            }
+        }
+
+        function receiveEncryptedMessage(senderName, cipherText) {
+            const plainText = decryptSezar3(cipherText);
+            const msgObj = {
+                id: Date.now() + '-' + Math.random().toString(36).substring(2, 6),
+                sender: senderName,
+                plain: plainText,
+                cipher: cipherText,
+                time: getCurrentTime(),
+                isMine: false
+            };
+            state.messages.push(msgObj);
+            renderMessages();
+        }
+
+        function renderMessages() {
+            if (state.messages.length === 0) {
+                emptyState.classList.remove('hidden');
+                Array.from(messagesContainer.children).forEach(el => {
+                    if (el.id !== 'empty-state') el.remove();
+                });
+                return;
+            }
+
+            emptyState.classList.add('hidden');
+            Array.from(messagesContainer.children).forEach(el => {
+                if (el.id !== 'empty-state') el.remove();
+            });
+
+            const showSenderLabel = state.participants.length > 2;
+
+            state.messages.forEach((msg) => {
+                const wrapper = document.createElement('div');
+                wrapper.className = `flex flex-col max-w-[82%] sm:max-w-[72%] msg-animate ${msg.isMine ? 'self-end items-end' : 'self-start items-start'}`;
+
+                if (!msg.isMine && showSenderLabel) {
+                    const senderTag = document.createElement('span');
+                    senderTag.className = "text-[10px] font-medium text-zinc-400 mb-1 px-1.5";
+                    senderTag.textContent = msg.sender;
+                    wrapper.appendChild(senderTag);
+                }
+
+                const mainText = state.isCipherOnlyMode ? msg.cipher : msg.plain;
+                const isRevealed = state.revealedMsgIds.has(msg.id);
+
+                const bubble = document.createElement('div');
+                bubble.title = "Şifreli halini görmek için dokun";
+                bubble.className = msg.isMine
+                    ? "px-4 py-2.5 rounded-3xl rounded-br-md bg-gradient-to-tr from-indigo-600 to-purple-600 text-white text-sm leading-relaxed shadow-sm cursor-pointer active:scale-[0.99] transition break-words"
+                    : "px-4 py-2.5 rounded-3xl rounded-bl-md bg-zinc-900 border border-zinc-800/90 text-zinc-100 text-sm leading-relaxed cursor-pointer active:scale-[0.99] transition break-words";
+
+                const textEl = document.createElement('p');
+                textEl.className = state.isCipherOnlyMode ? "font-mono text-amber-200" : "";
+                textEl.textContent = mainText;
+                bubble.appendChild(textEl);
+
+                if (isRevealed && !state.isCipherOnlyMode) {
+                    const cipherSub = document.createElement('div');
+                    cipherSub.className = msg.isMine
+                        ? "mt-1.5 pt-1.5 border-t border-white/20 text-[11px] font-mono text-indigo-100/90 flex items-center gap-1"
+                        : "mt-1.5 pt-1.5 border-t border-zinc-800 text-[11px] font-mono text-zinc-400 flex items-center gap-1";
+                    cipherSub.textContent = `🔒 ${msg.cipher}`;
+                    bubble.appendChild(cipherSub);
+                }
+
+                bubble.addEventListener('click', () => {
+                    if (state.revealedMsgIds.has(msg.id)) {
+                        state.revealedMsgIds.delete(msg.id);
+                    } else {
+                        state.revealedMsgIds.add(msg.id);
+                    }
+                    renderMessages();
+                });
+
+                const timeEl = document.createElement('span');
+                timeEl.className = "text-[10px] text-zinc-500 mt-1 px-1.5";
+                timeEl.textContent = msg.time;
+
+                wrapper.appendChild(bubble);
+                wrapper.appendChild(timeEl);
+                messagesContainer.appendChild(wrapper);
+            });
+
+            scrollToBottom();
+        }
+
+        function scrollToBottom() {
+            requestAnimationFrame(() => {
+                messagesContainer.scrollTop = messagesContainer.scrollHeight;
+            });
+        }
+
+        function getCurrentTime() {
+            const now = new Date();
+            return now.toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' });
+        }
+
+        checkInitialRoomHash();
+    </script>
+</body>
+</html>
