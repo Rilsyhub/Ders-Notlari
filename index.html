@@ -216,8 +216,8 @@
 
             <div class="space-y-4">
                 <div>
-                    <label for="nickname-input" class="block text-xs font-medium text-zinc-400 mb-1.5 ml-1">Görünen Adın</label>
-                    <input id="nickname-input" type="text" maxlength="20" placeholder="Örn: Ghost, GeceKuşu..." class="w-full px-4 py-3 rounded-2xl bg-zinc-950 border border-zinc-800 text-sm text-white placeholder-zinc-500 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition">
+                    <label for="nickname-input" class="block text-xs font-medium text-zinc-400 mb-1.5 ml-1">Görünen Adın / Rumuzun</label>
+                    <input id="nickname-input" type="text" maxlength="20" placeholder="Örn: Crazyboy, GeceKuşu..." class="w-full px-4 py-3 rounded-2xl bg-zinc-950 border border-zinc-800 text-sm text-white placeholder-zinc-500 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition">
                 </div>
 
                 <div>
@@ -405,6 +405,7 @@
             isRoomLocked: false,
             isCipherView: false,
             wasKickedOrLocked: false,
+            rawDraftText: '',
             pendingPhotoDataUrl: null,
             replyingTo: null,
             incomingChunks: {},
@@ -547,6 +548,35 @@
             return `${m}:${s}`;
         }
 
+        // Türkçe Alfabe Destekli Klasik 3 Kaydırmalı Sezar Şifreleme
+        const TR_LOWER = 'abcçdefgğhıijklmnoöprsştuüvyz';
+        const TR_UPPER = 'ABCÇDEFGĞHIİJKLMNOÖPRSŞTUÜVYZ';
+        const CAESAR_SHIFT = 3;
+
+        function caesarCipherText(text, shift = CAESAR_SHIFT) {
+            if (!text) return '';
+            let out = '';
+            for (let i = 0; i < text.length; i++) {
+                const ch = text[i];
+                const lIdx = TR_LOWER.indexOf(ch);
+                if (lIdx !== -1) {
+                    out += TR_LOWER[(lIdx + shift + TR_LOWER.length) % TR_LOWER.length];
+                    continue;
+                }
+                const uIdx = TR_UPPER.indexOf(ch);
+                if (uIdx !== -1) {
+                    out += TR_UPPER[(uIdx + shift + TR_UPPER.length) % TR_UPPER.length];
+                    continue;
+                }
+                if (ch >= '0' && ch <= '9') {
+                    out += String.fromCharCode(((ch.charCodeAt(0) - 48 + shift + 10) % 10) + 48);
+                    continue;
+                }
+                out += ch;
+            }
+            return out;
+        }
+
         function encryptPayload(plainText, roomKey) {
             try {
                 const key = roomKey || 'GIZLI_KEY';
@@ -587,10 +617,9 @@
             }
         }
 
-        function formatCipherPreview(cipherText) {
-            if (!cipherText) return '🔒 [Şifreli Veri]';
-            const clean = cipherText.replace('ENC::', '');
-            return '🔒 ' + clean.substring(0, 36) + (clean.length > 36 ? '...' : '');
+        function formatCaesarDisplay(plainText) {
+            if (!plainText) return '🔒 [Şifreli Veri]';
+            return caesarCipherText(plainText, CAESAR_SHIFT);
         }
 
         function getMessageSummaryText(msg) {
@@ -612,7 +641,7 @@
                 summary: getMessageSummaryText(msg)
             };
             replyPreviewSender.textContent = `Yanıtlanıyor: ${state.replyingTo.sender}`;
-            replyPreviewText.textContent = state.isCipherView ? '🔒 [Şifreli İçerik]' : state.replyingTo.summary;
+            replyPreviewText.textContent = state.isCipherView ? formatCaesarDisplay(state.replyingTo.summary) : state.replyingTo.summary;
             replyPreviewBar.classList.remove('hidden');
             messageInput.focus();
         }
@@ -625,7 +654,7 @@
         cancelReplyBtn.addEventListener('click', clearReplyTarget);
 
         // ==========================================
-        // 4. UYGULAMA GEÇİŞ KORUMASI (ŞİFRELİ MODA BAĞLI)
+        // 4. UYGULAMA GEÇİŞ KORUMASI (YALNIZCA GERÇEK ARKA PLAN GEÇİŞİNDE)
         // ==========================================
         function showAppShield() {
             if (!state.isCipherView) return;
@@ -645,16 +674,14 @@
                 hideAppShield();
                 return;
             }
-            if (document.hidden || document.visibilityState !== 'visible' || !document.hasFocus()) {
+            if (document.hidden || document.visibilityState === 'hidden') {
                 showAppShield();
             } else {
                 hideAppShield();
             }
         }
 
-        window.addEventListener('blur', showAppShield, true);
         window.addEventListener('pagehide', showAppShield, true);
-        window.addEventListener('freeze', showAppShield, true);
         document.addEventListener('visibilitychange', () => {
             updateAppSwitcherShield();
 
@@ -666,6 +693,13 @@
                     attemptGuestConnect(state.roomId);
                 }
             }
+        }, true);
+
+        window.addEventListener('pageshow', () => {
+            updateAppSwitcherShield();
+        }, true);
+        window.addEventListener('focus', () => {
+            if (!document.hidden) hideAppShield();
         }, true);
 
         window.addEventListener('focus', () => {
@@ -1148,11 +1182,19 @@
             loginScreen.classList.add('hidden');
             chatScreen.classList.remove('hidden');
             displayRoomCode.textContent = state.roomId;
-            state.participants = [{
-                id: state.myId,
-                nickname: state.nickname,
-                isHost: state.isHost
-            }];
+            if (state.isHost) {
+                state.participants = [{
+                    id: state.myId,
+                    nickname: state.nickname,
+                    isHost: true
+                }];
+            } else if (state.participants.length === 0) {
+                state.participants = [{
+                    id: state.myId,
+                    nickname: state.nickname,
+                    isHost: false
+                }];
+            }
             updateParticipantsUI();
             updateAppSwitcherShield();
             messageInput.focus();
@@ -1204,8 +1246,33 @@
         }
 
         function setupHostConnection(conn) {
+            const registerGuest = (guestId, guestNick) => {
+                const pid = guestId || ('guest_' + conn.peer);
+                const pnick = guestNick || 'Misafir';
+                conn._participantId = pid;
+                const alreadyExists = state.participants.some(p => p.id === pid);
+                state.participants = state.participants.filter(p => p.id !== pid);
+                state.participants.push({
+                    id: pid,
+                    nickname: pnick,
+                    isHost: false
+                });
+                syncRoomStateToAll();
+                if (!alreadyExists) {
+                    appendSystemMessage(`🟢 ${pnick} odaya katıldı.`);
+                }
+            };
+
             conn.on('open', () => {
-                state.connections.push(conn);
+                if (!state.connections.includes(conn)) {
+                    state.connections.push(conn);
+                }
+                // Karşı taraf HELLO göndermeden önce bile bağlantıyı ve host listesini senkronize et
+                conn.send({
+                    type: 'ROOM_STATE',
+                    participants: state.participants,
+                    isLocked: state.isRoomLocked
+                });
             });
 
             conn.on('data', (data) => {
@@ -1215,6 +1282,16 @@
                     handleIncomingChunk(data, (fullPayload) => {
                         processHostMessage(conn, fullPayload);
                     });
+                    return;
+                }
+
+                if (data.type === 'HELLO') {
+                    registerGuest(data.senderId, data.nickname);
+                    return;
+                }
+
+                if (data.type === 'REQUEST_SYNC') {
+                    syncRoomStateToAll();
                     return;
                 }
 
@@ -1233,17 +1310,7 @@
         }
 
         function processHostMessage(conn, data) {
-            if (data.type === 'HELLO') {
-                conn._participantId = data.senderId;
-                state.participants = state.participants.filter(p => p.id !== data.senderId);
-                state.participants.push({
-                    id: data.senderId,
-                    nickname: data.nickname,
-                    isHost: false
-                });
-                syncRoomStateToAll();
-                appendSystemMessage(`🟢 ${data.nickname} odaya katıldı.`);
-            } else if (data.type === 'CHAT') {
+            if (data.type === 'CHAT') {
                 handleIncomingChat(data);
                 broadcastFromHost(data, conn);
             } else if (data.type === 'CHAT_PHOTO') {
@@ -1335,11 +1402,17 @@
                     appendSystemMessage(`🟢 ${roomCode} odasına bağlandın.`);
                 }
 
-                conn.send({
-                    type: 'HELLO',
-                    senderId: state.myId,
-                    nickname: state.nickname
-                });
+                const sendHello = () => {
+                    if (conn && conn.open) {
+                        conn.send({
+                            type: 'HELLO',
+                            senderId: state.myId,
+                            nickname: state.nickname
+                        });
+                    }
+                };
+                sendHello();
+                setTimeout(sendHello, 400);
             });
 
             conn.on('data', (data) => {
@@ -1375,7 +1448,11 @@
                 leaveRoomToLogin(false);
                 showToast(data.reason || 'Odadan çıkarıldınız.', '🚫');
             } else if (data.type === 'ROOM_STATE') {
-                state.participants = data.participants || [];
+                const list = Array.isArray(data.participants) ? [...data.participants] : [];
+                if (!list.some(p => p.id === state.myId)) {
+                    list.push({ id: state.myId, nickname: state.nickname, isHost: false });
+                }
+                state.participants = list;
                 state.isRoomLocked = !!data.isLocked;
                 updateParticipantsUI();
             } else if (data.type === 'CHAT') {
@@ -1421,7 +1498,53 @@
         // ==========================================
         // 10. MESAJ GÖNDERME, TEPKİ, SİLME & ÇİZİM
         // ==========================================
-        messageInput.addEventListener('input', () => {
+        messageInput.addEventListener('beforeinput', (e) => {
+            if (!state.isCipherView) return;
+            const start = messageInput.selectionStart ?? state.rawDraftText.length;
+            const end = messageInput.selectionEnd ?? state.rawDraftText.length;
+
+            if (e.inputType === 'insertText' || e.inputType === 'insertCompositionText') {
+                const inserted = e.data || '';
+                e.preventDefault();
+                state.rawDraftText = state.rawDraftText.slice(0, start) + inserted + state.rawDraftText.slice(end);
+                messageInput.value = caesarCipherText(state.rawDraftText, CAESAR_SHIFT);
+                const newPos = start + inserted.length;
+                messageInput.setSelectionRange(newPos, newPos);
+                triggerTypingEvent();
+            } else if (e.inputType === 'insertFromPaste') {
+                const pasted = (e.clipboardData && e.clipboardData.getData('text')) || '';
+                e.preventDefault();
+                state.rawDraftText = state.rawDraftText.slice(0, start) + pasted + state.rawDraftText.slice(end);
+                messageInput.value = caesarCipherText(state.rawDraftText, CAESAR_SHIFT);
+                const newPos = start + pasted.length;
+                messageInput.setSelectionRange(newPos, newPos);
+                triggerTypingEvent();
+            } else if (e.inputType === 'deleteContentBackward') {
+                e.preventDefault();
+                if (start !== end) {
+                    state.rawDraftText = state.rawDraftText.slice(0, start) + state.rawDraftText.slice(end);
+                    messageInput.value = caesarCipherText(state.rawDraftText, CAESAR_SHIFT);
+                    messageInput.setSelectionRange(start, start);
+                } else if (start > 0) {
+                    state.rawDraftText = state.rawDraftText.slice(0, start - 1) + state.rawDraftText.slice(end);
+                    messageInput.value = caesarCipherText(state.rawDraftText, CAESAR_SHIFT);
+                    messageInput.setSelectionRange(start - 1, start - 1);
+                }
+                triggerTypingEvent();
+            } else if (e.inputType === 'deleteContentForward') {
+                e.preventDefault();
+                if (start !== end) {
+                    state.rawDraftText = state.rawDraftText.slice(0, start) + state.rawDraftText.slice(end);
+                } else if (start < state.rawDraftText.length) {
+                    state.rawDraftText = state.rawDraftText.slice(0, start) + state.rawDraftText.slice(start + 1);
+                }
+                messageInput.value = caesarCipherText(state.rawDraftText, CAESAR_SHIFT);
+                messageInput.setSelectionRange(start, start);
+                triggerTypingEvent();
+            }
+        });
+
+        function triggerTypingEvent() {
             const now = Date.now();
             if (now - state.lastTypingSent > 1500 && state.connections.length > 0) {
                 state.lastTypingSent = now;
@@ -1432,6 +1555,19 @@
                     state.connections[0].send(payload);
                 }
             }
+        }
+
+        messageInput.addEventListener('input', () => {
+            if (!state.isCipherView) {
+                state.rawDraftText = messageInput.value;
+            } else if (messageInput.value !== caesarCipherText(state.rawDraftText, CAESAR_SHIFT)) {
+                // Mobil klavye otomatik tamamlama/düzeltme durumunda senkronize et
+                const cursor = messageInput.selectionStart ?? messageInput.value.length;
+                state.rawDraftText = caesarCipherText(messageInput.value, -CAESAR_SHIFT);
+                messageInput.value = caesarCipherText(state.rawDraftText, CAESAR_SHIFT);
+                messageInput.setSelectionRange(cursor, cursor);
+            }
+            triggerTypingEvent();
         });
 
         function showTypingIndicator(senderName) {
@@ -1445,7 +1581,7 @@
 
         messageForm.addEventListener('submit', (e) => {
             e.preventDefault();
-            const text = messageInput.value.trim();
+            const text = (state.isCipherView ? state.rawDraftText : messageInput.value).trim();
             const photoData = state.pendingPhotoDataUrl;
 
             if (!text && !photoData) return;
@@ -1474,6 +1610,7 @@
                     isMine: true
                 });
 
+                state.rawDraftText = '';
                 messageInput.value = '';
                 clearPendingPhoto();
                 clearReplyTarget();
@@ -1511,6 +1648,7 @@
                 isMine: true
             });
 
+            state.rawDraftText = '';
             messageInput.value = '';
             clearReplyTarget();
             renderMessages(false);
@@ -1824,7 +1962,7 @@
 
                     const qText = document.createElement('div');
                     qText.className = 'text-[11px] opacity-80 truncate';
-                    qText.textContent = showCipher ? '🔒 [Şifreli İçerik]' : msg.replyTo.summary;
+                    qText.textContent = showCipher ? formatCaesarDisplay(msg.replyTo.summary) : msg.replyTo.summary;
 
                     quoteBox.appendChild(qSender);
                     quoteBox.appendChild(qText);
@@ -1893,7 +2031,7 @@
                         captionDiv.className = showCipher
                             ? 'px-2 pt-1.5 pb-0.5 text-amber-300 font-mono text-xs break-words'
                             : 'px-2 pt-1.5 pb-0.5 text-sm leading-relaxed break-words';
-                        captionDiv.textContent = showCipher ? formatCipherPreview(msg.cipherText) : msg.plainText;
+                        captionDiv.textContent = showCipher ? formatCaesarDisplay(msg.plainText) : msg.plainText;
                         bubble.appendChild(captionDiv);
                     }
                 }
@@ -1968,7 +2106,7 @@
                 // İÇERİK TÜRÜ: METİN
                 else {
                     const textNode = document.createElement('span');
-                    textNode.textContent = showCipher ? formatCipherPreview(msg.cipherText) : msg.plainText;
+                    textNode.textContent = showCipher ? formatCaesarDisplay(msg.plainText) : msg.plainText;
                     bubble.appendChild(textNode);
                 }
 
@@ -2114,24 +2252,29 @@
         // 11. NORMAL / ŞİFRELİ GÖRÜNÜM GEÇİŞİ & ÇIKIŞ
         // ==========================================
         function setCipherViewMode(enabled) {
+            if (!state.isCipherView && enabled) {
+                state.rawDraftText = messageInput.value;
+            }
+
             state.isCipherView = enabled;
             state.revealedMsgIds.clear();
             state.revealedPhotoIds.clear();
+            messageInput.type = 'text';
 
             if (enabled) {
                 modeCipherBtn.className = "px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-amber-500 text-zinc-950 transition flex items-center gap-1 cursor-pointer";
                 modeNormalBtn.className = "px-2.5 py-1 rounded-lg text-[11px] font-semibold text-zinc-400 hover:text-zinc-200 transition cursor-pointer";
                 cipherBanner.classList.remove('hidden');
-                messageInput.type = 'password';
-                messageInput.placeholder = state.pendingPhotoDataUrl ? "🔒 Fotoğraf notu (gizli)..." : "🔒 Yazdıkların gizli yazılıyor...";
+                messageInput.value = caesarCipherText(state.rawDraftText, CAESAR_SHIFT);
+                messageInput.placeholder = state.pendingPhotoDataUrl ? "🔒 Fotoğraf notu (Şifreli)..." : "🔒 Yazarken şifreli görünür...";
                 if (state.replyingTo) {
-                    replyPreviewText.textContent = '🔒 [Şifreli İçerik]';
+                    replyPreviewText.textContent = formatCaesarDisplay(state.replyingTo.summary);
                 }
             } else {
                 modeNormalBtn.className = "px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-indigo-600 text-white transition cursor-pointer";
                 modeCipherBtn.className = "px-2.5 py-1 rounded-lg text-[11px] font-semibold text-zinc-400 hover:text-zinc-200 transition flex items-center gap-1 cursor-pointer";
                 cipherBanner.classList.add('hidden');
-                messageInput.type = 'text';
+                messageInput.value = state.rawDraftText;
                 messageInput.placeholder = state.pendingPhotoDataUrl ? "Fotoğrafa not ekle veya gönder..." : "Şifreli mesaj yaz...";
                 if (state.replyingTo) {
                     replyPreviewText.textContent = state.replyingTo.summary;
