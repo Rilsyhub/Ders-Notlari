@@ -211,7 +211,7 @@
 
             <div id="invite-banner" class="hidden mb-4 p-3 rounded-2xl bg-indigo-500/10 border border-indigo-500/30 text-indigo-300 text-xs flex items-center gap-2.5">
                 <span class="text-base">📩</span>
-                <span>Davet bağlantısı algılandı! Rumuzunu yazıp doğrudan odaya bağlanabilirsin.</span>
+                <span>Davet bağlantısı algılandı! Görünecek adınızı yazıp doğrudan odaya bağlanabilirsin.</span>
             </div>
 
             <div class="space-y-4">
@@ -1019,7 +1019,7 @@
         function startSession() {
             const nick = nicknameInput.value.trim();
             if (!nick) {
-                showToast('Lütfen önce bir rumuz yaz.', '⚠️');
+                showToast('Lütfen önce bir ad yaz.', '⚠️');
                 nicknameInput.focus();
                 return;
             }
