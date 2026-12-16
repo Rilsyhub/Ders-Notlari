@@ -464,6 +464,7 @@
             myName: "",
             roomId: "",
             isHost: true,
+            wasHostInitialized: false,
             isRoomLocked: false,
             wasKickedOrLocked: false,
             pendingKickId: null,
@@ -472,6 +473,10 @@
             guestConnections: new Map(),
             participants: [],
             isConnected: false,
+            guestRetryCount: 0,
+            retryTimer: null,
+            connectTimeoutTimer: null,
+            wakeLock: null,
             isCipherOnlyMode: false,
             draftPlain: "",
             isComposing: false,
@@ -479,260 +484,127 @@
             messages: [],
             broadcastChannel: null
         };
-
-        const loginScreen = document.getElementById('login-screen');
-        const chatScreen = document.getElementById('chat-screen');
-        const usernameInput = document.getElementById('username-input');
-        const roomCodeInput = document.getElementById('room-code-input');
-        const startChatBtn = document.getElementById('start-chat-btn');
-        const startBtnText = document.getElementById('start-btn-text');
-        const inviteBanner = document.getElementById('invite-banner');
-
-        const peerAvatar = document.getElementById('peer-avatar');
-        const peerNameDisplay = document.getElementById('peer-name-display');
-        const headerLockBadge = document.getElementById('header-lock-badge');
-        const headerRoomCodeBtn = document.getElementById('header-room-code-btn');
-        const headerRoomCodeText = document.getElementById('header-room-code-text');
-        const statusDot = document.getElementById('status-dot');
-        const connectionStatusText = document.getElementById('connection-status-text');
-
-        const copyInviteBtn = document.getElementById('copy-invite-btn');
-        const participantsBtn = document.getElementById('participants-btn');
-        const participantCountEl = document.getElementById('participant-count');
-        const cipherViewBtn = document.getElementById('cipher-view-btn');
-        const iconEyeOpen = document.getElementById('icon-eye-open');
-        const iconEyeClosed = document.getElementById('icon-eye-closed');
-        const cipherViewLabel = document.getElementById('cipher-view-label');
-        const leaveBtn = document.getElementById('leave-btn');
-
-        const messagesContainer = document.getElementById('messages-container');
-        const emptyState = document.getElementById('empty-state');
-        const emptyRoomCode = document.getElementById('empty-room-code');
-        const typingIndicator = document.getElementById('typing-indicator');
-        const typingName = document.getElementById('typing-name');
-        const messageInput = document.getElementById('message-input');
-        const sendBtn = document.getElementById('send-btn');
-
-        const helpModal = document.getElementById('help-modal');
-        const helpOpenBtn = document.getElementById('help-open-btn');
-        const helpCloseBtn = document.getElementById('help-close-btn');
-        const helpOkBtn = document.getElementById('help-ok-btn');
-
-        const participantsModal = document.getElementById('participants-modal');
-        const participantsCloseBtn = document.getElementById('participants-close-btn');
-        const participantsSubtitle = document.getElementById('participants-subtitle');
-        const modalRoomCodeText = document.getElementById('modal-room-code-text');
-        const modalCopyCodeBtn = document.getElementById('modal-copy-code-btn');
-        const hostLockPanel = document.getElementById('host-lock-panel');
-        const lockStatusTitle = document.getElementById('lock-status-title');
-        const lockStatusDesc = document.getElementById('lock-status-desc');
-        const toggleRoomLockBtn = document.getElementById('toggle-room-lock-btn');
-        const participantsList = document.getElementById('participants-list');
-        const participantsInviteBtn = document.getElementById('participants-invite-btn');
-
-        helpOpenBtn.addEventListener('click', () => helpModal.classList.remove('hidden'));
-        helpCloseBtn.addEventListener('click', () => helpModal.classList.add('hidden'));
-        helpOkBtn.addEventListener('click', () => helpModal.classList.add('hidden'));
-        helpModal.addEventListener('click', (e) => {
-            if (e.target === helpModal) helpModal.classList.add('hidden');
-        });
-
-        participantsBtn.addEventListener('click', () => {
-            state.pendingKickId = null;
-            updateLockUI();
-            renderParticipantsList();
-            participantsModal.classList.remove('hidden');
-        });
-        participantsCloseBtn.addEventListener('click', () => {
-            state.pendingKickId = null;
-            participantsModal.classList.add('hidden');
-        });
-        participantsModal.addEventListener('click', (e) => {
-            if (e.target === participantsModal) {
-                state.pendingKickId = null;
-                participantsModal.classList.add('hidden');
-            }
-        });
-        participantsInviteBtn.addEventListener('click', () => {
-            shareOrCopyInvite();
-        });
-
-        function copyRoomCode() {
-            if (!state.roomId) return;
-            const ok = copyTextSafe(state.roomId);
-            if (ok) {
-                showToast(`Oda kodu kopyalandı: ${state.roomId}`);
-            } else {
-                showToast(`Oda Kodu: ${state.roomId}`);
-            }
-        }
-
-        headerRoomCodeBtn.addEventListener('click', copyRoomCode);
-        modalCopyCodeBtn.addEventListener('click', copyRoomCode);
-        toggleRoomLockBtn.addEventListener('click', toggleRoomLock);
-
-        function showToast(message) {
-            const container = document.getElementById('toast-container');
-            if (!container) return;
-            const toast = document.createElement('div');
-            toast.className = "px-4 py-2.5 rounded-2xl bg-zinc-900/95 border border-zinc-700/80 text-xs font-medium text-white shadow-xl backdrop-blur-md text-center msg-animate";
-            toast.textContent = message;
-            container.appendChild(toast);
-            setTimeout(() => {
-                toast.style.opacity = '0';
-                toast.style.transition = 'opacity 0.25s ease';
-                setTimeout(() => toast.remove(), 260);
-            }, 2600);
-        }
-
-        function copyTextSafe(text) {
-            try {
-                const textarea = document.createElement('textarea');
-                textarea.value = text;
-                textarea.setAttribute('readonly', '');
-                textarea.style.position = 'fixed';
-                textarea.style.top = '-9999px';
-                document.body.appendChild(textarea);
-                textarea.select();
-                document.execCommand('copy');
-                document.body.removeChild(textarea);
-                return true;
-            } catch (err) {
-                return false;
-            }
-        }
-
-        function generateRoomCode() {
-            const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-            let code = '';
-            for (let i = 0; i < 5; i++) {
-                code += chars.charAt(Math.floor(Math.random() * chars.length));
-            }
-            return code;
-        }
-
-        function normalizeRoomCode(raw) {
-            return (raw || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
-        }
-
-        function buildInviteUrl() {
-            const baseUrl = window.location.href.split('#')[0];
-            return `${baseUrl}#oda=${state.roomId}`;
-        }
-
-        function syncJoinButtonState() {
-            const clean = normalizeRoomCode(roomCodeInput.value);
-            if (roomCodeInput.value !== clean) {
-                roomCodeInput.value = clean;
-            }
-
-            if (clean.length > 0) {
-                startBtnText.textContent = 'Odaya Katıl';
-                startChatBtn.className = "w-full py-3.5 px-4 rounded-2xl bg-emerald-600 hover:bg-emerald-500 active:scale-[0.99] text-white font-semibold text-sm shadow-lg shadow-emerald-600/25 transition flex items-center justify-center gap-2 cursor-pointer";
-            } else {
-                state.roomId = "";
-                state.isHost = true;
-                inviteBanner.classList.add('hidden');
-                startBtnText.textContent = 'Yeni Oda Kur';
-                startChatBtn.className = "w-full py-3.5 px-4 rounded-2xl bg-indigo-600 hover:bg-indigo-500 active:scale-[0.99] text-white font-semibold text-sm shadow-lg shadow-indigo-600/25 transition flex items-center justify-center gap-2 cursor-pointer";
-            }
-        }
-
-        function checkInitialRoomHash() {
-            try {
-                const savedNick = localStorage.getItem('gizm_username');
-                if (savedNick) {
-                    usernameInput.value = savedNick;
-                }
-            } catch (e) {}
-
-            const hash = window.location.hash || '';
-            const match = hash.match(/oda=([a-zA-Z0-9_-]+)/);
-            if (match && match[1]) {
-                const codeFromHash = normalizeRoomCode(match[1]);
-                state.roomId = codeFromHash;
-                state.isHost = false;
-                roomCodeInput.value = codeFromHash;
-                inviteBanner.classList.remove('hidden');
-            }
-            syncJoinButtonState();
-        }
-
-        ['input', 'keyup', 'change', 'paste'].forEach((evtName) => {
-            roomCodeInput.addEventListener(evtName, () => {
-                setTimeout(syncJoinButtonState, 0);
-            });
-        });
-
-        function enterChatRoom() {
-            const name = usernameInput.value.trim();
-            if (!name) {
-                showToast("Lütfen önce bir nickname yaz.");
-                usernameInput.focus();
-                return;
-            }
-
-            try {
-                localStorage.setItem('gizm_username', name);
-            } catch (e) {}
-
+// ... existing code ... -->
             state.myName = name;
             state.messages = [];
             state.revealedMsgIds.clear();
             state.isCipherOnlyMode = false;
             state.isRoomLocked = false;
             state.wasKickedOrLocked = false;
+            state.wasHostInitialized = false;
+            state.guestRetryCount = 0;
             state.pendingKickId = null;
             state.draftPlain = "";
             messageInput.value = "";
-
-            const typedCode = normalizeRoomCode(roomCodeInput.value);
-            if (typedCode.length > 0) {
-                state.roomId = typedCode;
-                state.isHost = false;
-            } else {
-                state.roomId = generateRoomCode();
-                state.isHost = true;
-            }
-
-            headerRoomCodeText.textContent = state.roomId;
-            emptyRoomCode.textContent = state.roomId;
-            modalRoomCodeText.textContent = state.roomId;
-
-            state.participants = [{
-                id: state.myId,
-                name: state.myName,
-                isHost: state.isHost
-            }];
-
-            try {
-                window.location.hash = `oda=${state.roomId}`;
-            } catch (e) {}
-
-            loginScreen.classList.add('hidden');
-            chatScreen.classList.remove('hidden');
-
+// ... existing code ... -->
             updateCipherViewUI();
             updateLockUI();
             syncParticipantsUI();
             renderMessages();
+            requestScreenWakeLock();
             initPeerConnection();
             initSameBrowserChannel();
         }
+// ... existing code ... -->
+        const PEER_CONFIG = {
+            debug: 0,
+            pingInterval: 5000,
+            config: {
+                iceServers: [
+                    { urls: 'stun:stun.l.google.com:19302' },
+                    { urls: 'stun:stun1.l.google.com:19302' },
+                    { urls: 'stun:stun2.l.google.com:19302' },
+                    { urls: 'stun:stun.cloudflare.com:3478' }
+                ]
+            }
+        };
 
-        startChatBtn.addEventListener('click', enterChatRoom);
-        usernameInput.addEventListener('keydown', (e) => {
-            if (e.key === 'Enter') {
-                e.preventDefault();
-                enterChatRoom();
+        async function requestScreenWakeLock() {
+            try {
+                if ('wakeLock' in navigator && !state.wakeLock) {
+                    state.wakeLock = await navigator.wakeLock.request('screen');
+                    state.wakeLock.addEventListener('release', () => {
+                        state.wakeLock = null;
+                    });
+                }
+            } catch (e) {}
+        }
+
+        function clearRetryTimers() {
+            if (state.retryTimer) {
+                clearTimeout(state.retryTimer);
+                state.retryTimer = null;
             }
-        });
-        roomCodeInput.addEventListener('keydown', (e) => {
-            if (e.key === 'Enter') {
-                e.preventDefault();
-                enterChatRoom();
+            if (state.connectTimeoutTimer) {
+                clearTimeout(state.connectTimeoutTimer);
+                state.connectTimeoutTimer = null;
             }
-        });
+        }
+
+        function scheduleHostReclaim(delayMs) {
+            clearRetryTimers();
+            state.retryTimer = setTimeout(() => {
+                if (!state.roomId || !state.isHost) return;
+                initPeerConnection();
+            }, delayMs);
+        }
+
+        function scheduleGuestRetry(hostPeerId) {
+            clearRetryTimers();
+            if (!state.roomId || state.isHost || state.isConnected || state.wasKickedOrLocked) return;
+
+            if (state.guestRetryCount >= 18) {
+                updateConnectionStatus('waiting', 'Oda bulunamadı • Tekrar dene');
+                showToast("Oda bulunamadı. Kurucu uygulamayı açınca tekrar dene.");
+                return;
+            }
+
+            state.guestRetryCount += 1;
+            updateConnectionStatus('connecting', `Kurucu bekleniyor... (${state.guestRetryCount})`);
+
+            state.retryTimer = setTimeout(() => {
+                if (!state.roomId || state.isHost || state.isConnected) return;
+                if (!state.peer || state.peer.destroyed) {
+                    initPeerConnection();
+                    return;
+                }
+                if (state.peer.disconnected) {
+                    try { state.peer.reconnect(); } catch (e) {}
+                }
+                attemptGuestConnect(hostPeerId);
+            }, 2200);
+        }
+
+        function attemptGuestConnect(hostPeerId) {
+            if (!state.peer || state.peer.destroyed || state.isConnected) return;
+
+            if (state.connectTimeoutTimer) {
+                clearTimeout(state.connectTimeoutTimer);
+                state.connectTimeoutTimer = null;
+            }
+            if (state.hostConn) {
+                try { state.hostConn.close(); } catch (e) {}
+                state.hostConn = null;
+            }
+
+            const statusLabel = state.guestRetryCount > 0
+                ? `Odaya bağlanılıyor... (${state.guestRetryCount})`
+                : 'Odaya bağlanılıyor...';
+            updateConnectionStatus('connecting', statusLabel);
+
+            try {
+                const connection = state.peer.connect(hostPeerId, { reliable: true });
+                setupGuestToHostConnection(connection);
+
+                state.connectTimeoutTimer = setTimeout(() => {
+                    if (!state.isConnected && !state.wasKickedOrLocked) {
+                        scheduleGuestRetry(hostPeerId);
+                    }
+                }, 4500);
+            } catch (e) {
+                scheduleGuestRetry(hostPeerId);
+            }
+        }
 
         async function initPeerConnection() {
             cleanupConnections();
@@ -748,39 +620,62 @@
 
             try {
                 if (state.isHost) {
-                    state.peer = new window.Peer(hostPeerId, { debug: 0 });
+                    state.peer = new window.Peer(hostPeerId, PEER_CONFIG);
 
                     state.peer.on('open', () => {
+                        state.wasHostInitialized = true;
                         state.participants = [{ id: state.myId, name: state.myName, isHost: true }];
+                        state.guestConnections.forEach((guest) => {
+                            state.participants.push({ id: guest.id, name: guest.name, isHost: false });
+                        });
                         syncParticipantsUI();
-                        updateConnectionStatus('waiting', 'Kod veya link paylaş');
+                        updateConnectionStatus('waiting', 'Oda aktif • Kod paylaş');
                     });
 
                     state.peer.on('connection', (connection) => {
                         setupHostGuestConnection(connection);
                     });
 
+                    state.peer.on('disconnected', () => {
+                        if (!state.roomId || !state.peer || state.peer.destroyed) return;
+                        updateConnectionStatus('connecting', 'Hat yenileniyor...');
+                        try {
+                            state.peer.reconnect();
+                        } catch (e) {
+                            scheduleHostReclaim(1500);
+                        }
+                    });
+
                     state.peer.on('error', (err) => {
                         if (err && err.type === 'unavailable-id') {
-                            state.isHost = false;
-                            initPeerConnection();
+                            if (state.wasHostInitialized) {
+                                // Arka plandan dönüşte eski oturumun düşmesini bekleyip odayı geri al
+                                updateConnectionStatus('connecting', 'Oda geri alınıyor...');
+                                scheduleHostReclaim(2000);
+                            } else {
+                                state.isHost = false;
+                                initPeerConnection();
+                            }
                         } else {
                             updateConnectionStatus('waiting', 'Kod veya link paylaş');
                         }
                     });
                 } else {
-                    state.peer = new window.Peer(undefined, { debug: 0 });
+                    state.peer = new window.Peer(undefined, PEER_CONFIG);
 
                     state.peer.on('open', () => {
-                        updateConnectionStatus('connecting', 'Odaya bağlanılıyor...');
-                        const connection = state.peer.connect(hostPeerId, { reliable: true });
-                        setupGuestToHostConnection(connection);
+                        state.guestRetryCount = 0;
+                        attemptGuestConnect(hostPeerId);
+                    });
+
+                    state.peer.on('disconnected', () => {
+                        if (!state.roomId || !state.peer || state.peer.destroyed) return;
+                        try { state.peer.reconnect(); } catch (e) {}
                     });
 
                     state.peer.on('error', (err) => {
-                        if (err && err.type === 'peer-unavailable') {
-                            updateConnectionStatus('waiting', 'Oda bulunamadı');
-                            showToast("Bu kodla aktif bir oda bulunamadı.");
+                        if (err && (err.type === 'peer-unavailable' || err.type === 'network' || err.type === 'server-error')) {
+                            scheduleGuestRetry(hostPeerId);
                         } else {
                             updateConnectionStatus('waiting', 'Oda kurucusu bekleniyor...');
                         }
@@ -982,7 +877,9 @@
             state.hostConn = connection;
 
             connection.on('open', () => {
+                clearRetryTimers();
                 state.isConnected = true;
+                state.guestRetryCount = 0;
                 connection.send({
                     type: 'HELLO',
                     senderId: state.myId,
@@ -998,12 +895,16 @@
 
             connection.on('close', () => {
                 if (state.wasKickedOrLocked) return;
+                const wasPreviouslyConnected = state.isConnected;
                 state.isConnected = false;
                 typingIndicator.classList.add('hidden');
                 state.participants = [{ id: state.myId, name: state.myName, isHost: false }];
                 syncParticipantsUI();
-                updateConnectionStatus('waiting', 'Oda bağlantısı kapandı');
-                showToast("Oda bağlantısı kapandı.");
+
+                if (wasPreviouslyConnected) {
+                    updateConnectionStatus('waiting', 'Oda bağlantısı kapandı');
+                    showToast("Oda bağlantısı kapandı.");
+                }
             });
         }
 
@@ -1080,6 +981,7 @@
         }
 
         function cleanupConnections() {
+            clearRetryTimers();
             if (state.broadcastChannel) {
                 try {
                     state.broadcastChannel.postMessage({
@@ -1087,6 +989,65 @@
                         senderId: state.myId,
                         _tabSenderId: state.myId
                     });
+                } catch (e) {}
+            }
+            try { if (state.hostConn) state.hostConn.close(); } catch (e) {}
+            state.guestConnections.forEach((g) => {
+                try { g.conn.close(); } catch (e) {}
+            });
+            state.guestConnections.clear();
+            try { if (state.peer) state.peer.destroy(); } catch (e) {}
+            try { if (state.broadcastChannel) state.broadcastChannel.close(); } catch (e) {}
+
+            state.hostConn = null;
+            state.peer = null;
+            state.broadcastChannel = null;
+            state.isConnected = false;
+        }
+
+        // iPhone / Mobil Uygulama Arka Plandan Ön Plana Dönünce Bağlantıyı Otomatik Canlandır
+        function handleAppResume() {
+            if (!state.roomId || chatScreen.classList.contains('hidden')) return;
+            requestScreenWakeLock();
+
+            const hostPeerId = `gizm-room-${state.roomId}`;
+
+            if (!state.peer || state.peer.destroyed) {
+                initPeerConnection();
+                return;
+            }
+
+            if (state.peer.disconnected) {
+                try {
+                    state.peer.reconnect();
+                } catch (e) {
+                    initPeerConnection();
+                    return;
+                }
+            }
+
+            if (!state.isHost && !state.isConnected) {
+                state.guestRetryCount = 0;
+                attemptGuestConnect(hostPeerId);
+            }
+        }
+
+        document.addEventListener('visibilitychange', () => {
+            if (document.visibilityState === 'visible') {
+                handleAppResume();
+            }
+        });
+        window.addEventListener('pageshow', handleAppResume);
+        window.addEventListener('online', handleAppResume);
+
+        connectionStatusText.addEventListener('click', () => {
+            if (!state.roomId || state.participants.length > 1) return;
+            showToast("Bağlantı yenileniyor...");
+            if (!state.isHost) {
+                state.guestRetryCount = 0;
+            }
+            handleAppResume();
+        });
                 } catch (e) {}
             }
             try { if (state.hostConn) state.hostConn.close(); } catch (e) {}
