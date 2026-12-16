@@ -134,7 +134,7 @@
 <body class="bg-zinc-950 text-zinc-100 flex flex-col w-full select-none sm:select-auto">
 
     <!-- Uygulama Geçiş Koruması Perdesi (Sadece Şifreli Mod Aktifken Arka Planda Devreye Girer) -->
-    <div id="app-switcher-shield" class="hidden fixed inset-0 z-[9999] bg-zinc-950 flex flex-col items-center justify-center p-6 text-center">
+    <div id="app-switcher-shield" style="display: none;" class="fixed inset-0 z-[9999] bg-zinc-950 flex flex-col items-center justify-center p-6 text-center">
         <div class="w-16 h-16 rounded-3xl bg-zinc-900 border border-zinc-800 flex items-center justify-center mb-4 shadow-2xl">
             <svg class="w-8 h-8 text-amber-400" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M16.5 10.5V6.75a4.5 4.5 0 10-9 0v3.75m-.75 11.25h10.5a2.25 2.25 0 002.25-2.25v-6.75a2.25 2.25 0 00-2.25-2.25H6.75a2.25 2.25 0 00-2.25 2.25v6.75a2.25 2.25 0 002.25 2.25z" />
@@ -211,7 +211,7 @@
 
             <div id="invite-banner" class="hidden mb-4 p-3 rounded-2xl bg-indigo-500/10 border border-indigo-500/30 text-indigo-300 text-xs flex items-center gap-2.5">
                 <span class="text-base">📩</span>
-                <span>Davet bağlantısı algılandı! Görünecek adınızı yazıp doğrudan odaya bağlanabilirsin.</span>
+                <span>Davet bağlantısı algılandı! Adınızı yazıp doğrudan odaya bağlanabilirsin.</span>
             </div>
 
             <div class="space-y-4">
@@ -238,7 +238,7 @@
 
             <div class="mt-6 pt-4 border-t border-zinc-800/80 flex items-center justify-between text-[11px] text-zinc-500">
                 <span>🛡️ Mesajlar veritabanına kaydedilmez</span>
-                <span>P2P Rilsy</span>
+                <span>P2P WebRTC</span>
             </div>
         </div>
     </div>
@@ -381,7 +381,7 @@
                     </svg>
                 </button>
 
-                <input id="message-input" type="text" autocomplete="off" placeholder="Şifreli mesaj yaz..." class="flex-1 px-4 py-3 rounded-2xl bg-zinc-950 border border-zinc-800 text-sm text-white placeholder-zinc-500 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition">
+                <input id="message-input" type="text" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="Şifreli mesaj yaz..." class="flex-1 px-4 py-3 rounded-2xl bg-zinc-950 border border-zinc-800 text-sm text-white placeholder-zinc-500 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition">
                 <button id="send-btn" type="submit" class="p-3 rounded-2xl bg-indigo-600 hover:bg-indigo-500 active:scale-95 text-white shadow-md shadow-indigo-600/20 transition shrink-0 cursor-pointer">
                     <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" d="M5 12h14M12 5l7 7-7 7" />
@@ -627,32 +627,71 @@
         // ==========================================
         // 4. UYGULAMA GEÇİŞ KORUMASI (ŞİFRELİ MODA BAĞLI)
         // ==========================================
+        function showAppShield() {
+            if (!state.isCipherView) return;
+            appSwitcherShield.style.display = 'flex';
+            chatScreen.style.visibility = 'hidden';
+            loginScreen.style.visibility = 'hidden';
+        }
+
+        function hideAppShield() {
+            appSwitcherShield.style.display = 'none';
+            chatScreen.style.visibility = 'visible';
+            loginScreen.style.visibility = 'visible';
+        }
+
         function updateAppSwitcherShield() {
             if (!state.isCipherView) {
-                appSwitcherShield.classList.add('hidden');
+                hideAppShield();
                 return;
             }
-            if (document.hidden || !document.hasFocus()) {
-                appSwitcherShield.classList.remove('hidden');
+            if (document.hidden || document.visibilityState !== 'visible' || !document.hasFocus()) {
+                showAppShield();
             } else {
-                appSwitcherShield.classList.add('hidden');
+                hideAppShield();
             }
         }
 
-        window.addEventListener('blur', updateAppSwitcherShield);
-        window.addEventListener('focus', updateAppSwitcherShield);
-        window.addEventListener('pagehide', updateAppSwitcherShield);
-        window.addEventListener('pageshow', updateAppSwitcherShield);
+        window.addEventListener('blur', showAppShield, true);
+        window.addEventListener('pagehide', showAppShield, true);
+        window.addEventListener('freeze', showAppShield, true);
+        document.addEventListener('visibilitychange', () => {
+            updateAppSwitcherShield();
+
+            if (!document.hidden && state.peer && !state.peer.destroyed && !state.wasKickedOrLocked) {
+                if (state.peer.disconnected) {
+                    try { state.peer.reconnect(); } catch (e) {}
+                }
+                if (!state.isHost && state.connections.length === 0 && state.roomId) {
+                    attemptGuestConnect(state.roomId);
+                }
+            }
+        }, true);
+
+        window.addEventListener('focus', () => {
+            setTimeout(updateAppSwitcherShield, 60);
+        }, true);
+        window.addEventListener('pageshow', () => {
+            setTimeout(updateAppSwitcherShield, 60);
+        }, true);
+        window.addEventListener('touchstart', () => {
+            if (state.isCipherView && document.visibilityState === 'visible') {
+                hideAppShield();
+            }
+        }, { passive: true });
 
         // ==========================================
-        // 5. FOTOĞRAF SIKIŞTIRMA & SES KAYDI YARDIMCILARI
+        // 5. FOTOĞRAF SIKIŞTIRMA & TAM EKRAN MODAL
         // ==========================================
-        function compressImageFile(file, maxDim = 960, quality = 0.72) {
+        function compressImageFile(file) {
             return new Promise((resolve, reject) => {
                 const reader = new FileReader();
-                reader.onload = (event) => {
+                reader.onerror = () => reject(new Error('Dosya okunamadı'));
+                reader.onload = (e) => {
                     const img = new Image();
+                    img.onerror = () => reject(new Error('Geçersiz görsel'));
                     img.onload = () => {
+                        const maxDim = 960;
                         let w = img.width;
                         let h = img.height;
                         if (w > maxDim || h > maxDim) {
@@ -669,13 +708,11 @@
                         canvas.height = h;
                         const ctx = canvas.getContext('2d');
                         ctx.drawImage(img, 0, 0, w, h);
-                        const dataUrl = canvas.toDataURL('image/jpeg', quality);
-                        resolve(dataUrl);
+                        const compressedDataUrl = canvas.toDataURL('image/jpeg', 0.72);
+                        resolve(compressedDataUrl);
                     };
-                    img.onerror = reject;
-                    img.src = event.target.result;
+                    img.src = e.target.result;
                 };
-                reader.onerror = reject;
                 reader.readAsDataURL(file);
             });
         }
@@ -684,8 +721,33 @@
             state.pendingPhotoDataUrl = null;
             photoFileInput.value = '';
             photoPreviewBar.classList.add('hidden');
-            messageInput.placeholder = "Şifreli mesaj yaz...";
+            messageInput.placeholder = state.isCipherView ? "🔒 Yazdıkların gizli yazılıyor..." : "Şifreli mesaj yaz...";
         }
+
+        attachPhotoBtn.addEventListener('click', () => {
+            photoFileInput.click();
+        });
+
+        photoFileInput.addEventListener('change', async (e) => {
+            const file = e.target.files[0];
+            if (!file) return;
+            try {
+                showToast('Fotoğraf hazırlanıyor...', '🖼️');
+                const dataUrl = await compressImageFile(file);
+                state.pendingPhotoDataUrl = dataUrl;
+                photoPreviewThumb.src = dataUrl;
+                const kbSize = Math.round((dataUrl.length * 3) / 4 / 1024);
+                photoPreviewSize.textContent = `~${kbSize} KB • Uçtan uca şifreli`;
+                photoPreviewBar.classList.remove('hidden');
+                messageInput.placeholder = state.isCipherView ? "🔒 Fotoğraf notu (gizli)..." : "Fotoğrafa not ekle veya gönder...";
+                messageInput.focus();
+            } catch (err) {
+                showToast('Fotoğraf işlenemedi.', '⚠️');
+                clearPendingPhoto();
+            }
+        });
+
+        cancelPhotoBtn.addEventListener('click', clearPendingPhoto);
 
         function openImageViewer(dataUrl) {
             viewerFullImage.src = dataUrl;
@@ -705,31 +767,18 @@
             }
         });
 
-        attachPhotoBtn.addEventListener('click', () => {
-            photoFileInput.click();
-        });
+        // ==========================================
+        // 6. ŞİFRELİ SESLİ MESAJ KAYIT & OYNATMA
+        // ==========================================
+        function blobToDataUrl(blob) {
+            return new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onloadend = () => resolve(reader.result);
+                reader.onerror = reject;
+                reader.readAsDataURL(blob);
+            });
+        }
 
-        photoFileInput.addEventListener('change', async (e) => {
-            const file = e.target.files && e.target.files[0];
-            if (!file) return;
-            try {
-                showToast('Fotoğraf hazırlanıyor...', '🖼️');
-                const compressedUrl = await compressImageFile(file);
-                state.pendingPhotoDataUrl = compressedUrl;
-                photoPreviewThumb.src = compressedUrl;
-                const kbSize = Math.round((compressedUrl.length * 3) / 4 / 1024);
-                photoPreviewSize.textContent = `~${kbSize} KB • Uçtan uca şifreli gönderilecek`;
-                photoPreviewBar.classList.remove('hidden');
-                messageInput.placeholder = "Fotoğrafa not ekle veya gönder...";
-                messageInput.focus();
-            } catch (err) {
-                showToast('Fotoğraf işlenemedi.', '⚠️');
-            }
-        });
-
-        cancelPhotoBtn.addEventListener('click', clearPendingPhoto);
-
-        // Ses Kaydı İşlemleri
         function stopActiveAudio() {
             if (state.activeAudioEl) {
                 try {
@@ -739,19 +788,24 @@
                 state.activeAudioEl = null;
             }
             if (state.activeAudioBtn) {
-                state.activeAudioBtn.innerHTML = `<svg class="w-4 h-4 ml-0.5" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>`;
+                state.activeAudioBtn.innerHTML = '▶';
                 state.activeAudioBtn = null;
             }
         }
 
         async function startVoiceRecording() {
             if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-                showToast('Tarayıcın mikrofon kaydını desteklemiyor.', '⚠️');
+                showToast('Tarayıcınız ses kaydını desteklemiyor.', '⚠️');
                 return;
             }
+            stopActiveAudio();
             try {
-                stopActiveAudio();
                 const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                state.audioChunks = [];
+                state.isRecordingCancelled = false;
+                state.recordSeconds = 0;
+                voiceRecordTimer.textContent = '00:00';
+
                 let options = {};
                 if (typeof MediaRecorder !== 'undefined') {
                     if (MediaRecorder.isTypeSupported('audio/webm;codecs=opus')) {
@@ -760,44 +814,38 @@
                         options = { mimeType: 'audio/mp4' };
                     }
                 }
+
                 const recorder = new MediaRecorder(stream, options);
                 state.mediaRecorder = recorder;
-                state.audioChunks = [];
-                state.recordSeconds = 0;
-                state.isRecordingCancelled = false;
 
-                recorder.ondataavailable = (ev) => {
-                    if (ev.data && ev.data.size > 0) {
-                        state.audioChunks.push(ev.data);
+                recorder.ondataavailable = (e) => {
+                    if (e.data && e.data.size > 0) {
+                        state.audioChunks.push(e.data);
                     }
                 };
 
-                recorder.onstop = () => {
-                    stream.getTracks().forEach(t => t.stop());
+                recorder.onstop = async () => {
+                    stream.getTracks().forEach(track => track.stop());
                     clearInterval(state.recordTimerInterval);
                     voiceRecordingBar.classList.add('hidden');
                     chatFooterInput.classList.remove('hidden');
 
-                    if (state.isRecordingCancelled || state.audioChunks.length === 0) return;
+                    if (state.isRecordingCancelled || state.audioChunks.length === 0) {
+                        return;
+                    }
 
                     const mimeType = recorder.mimeType || 'audio/webm';
                     const audioBlob = new Blob(state.audioChunks, { type: mimeType });
-                    const durationSec = Math.max(1, state.recordSeconds);
+                    if (audioBlob.size < 400) return;
 
-                    const reader = new FileReader();
-                    reader.onloadend = () => {
-                        const audioDataUrl = reader.result;
-                        if (audioDataUrl) {
-                            sendAudioMessage(audioDataUrl, durationSec);
-                        }
-                    };
-                    reader.readAsDataURL(audioBlob);
+                    const duration = Math.max(1, state.recordSeconds);
+                    const audioDataUrl = await blobToDataUrl(audioBlob);
+                    sendEncryptedAudioMessage(audioDataUrl, duration);
                 };
 
-                recorder.start();
+                recorder.start(200);
                 chatFooterInput.classList.add('hidden');
                 voiceRecordingBar.classList.remove('hidden');
-                voiceRecordTimer.textContent = '00:00';
 
                 state.recordTimerInterval = setInterval(() => {
                     state.recordSeconds++;
@@ -807,7 +855,7 @@
                     }
                 }, 1000);
             } catch (err) {
-                showToast('Mikrofon izni verilmedi.', '⚠️');
+                showToast('Mikrofon izni verilmedi veya bulunamadı.', '🎤');
             }
         }
 
@@ -828,67 +876,68 @@
         cancelVoiceBtn.addEventListener('click', () => stopVoiceRecording(true));
         sendVoiceBtn.addEventListener('click', () => stopVoiceRecording(false));
 
-        // ==========================================
-        // 6. GİRİŞ EKRANI & URL HASH YÖNETİMİ
-        // ==========================================
-        function checkUrlInvite() {
-            const hash = window.location.hash || "";
-            const match = hash.match(/oda=([A-Za-z0-9]{4,8})/);
-            if (match && match[1]) {
-                const code = match[1].toUpperCase();
-                if (!chatScreen.classList.contains('hidden') && state.roomId && state.roomId !== code) {
-                    state.wasKickedOrLocked = true;
-                    leaveRoomToLogin(true);
-                }
-                roomCodeInput.value = code;
-                inviteBanner.classList.remove('hidden');
-                updateStartButtonMode();
-            }
-        }
+        function sendEncryptedAudioMessage(audioDataUrl, duration) {
+            const msgId = generateMsgId();
+            const currentTime = getCurrentTime();
+            const cipherAudio = encryptPayload(audioDataUrl, state.roomId);
+            const replyData = state.replyingTo ? { ...state.replyingTo } : null;
 
-        window.addEventListener('hashchange', checkUrlInvite);
-
-        function updateStartButtonMode() {
-            const code = roomCodeInput.value.trim();
-            if (code.length > 0) {
-                startBtnText.textContent = 'Odaya Katıl';
-            } else {
-                startBtnText.textContent = 'Yeni Oda Kur';
-            }
-        }
-
-        roomCodeInput.addEventListener('input', updateStartButtonMode);
-        checkUrlInvite();
-
-        try {
-            const savedNick = sessionStorage.getItem('gizlidm_nick');
-            if (savedNick) nicknameInput.value = savedNick;
-        } catch (e) {}
-
-        // ==========================================
-        // 7. KATILIMCI YÖNETİMİ & ODA KİLİTLEME
-        // ==========================================
-        function getAllRoomMembers() {
-            const list = [{
-                peerId: state.peer ? state.peer.id : 'me',
-                nickname: state.nickname,
-                isHost: state.isHost,
-                isMe: true
-            }];
-            state.participants.forEach(p => {
-                list.push({
-                    peerId: p.peerId,
-                    nickname: p.nickname,
-                    isHost: p.isHost,
-                    isMe: false
-                });
+            state.messages.push({
+                id: msgId,
+                senderId: state.myId,
+                sender: state.nickname,
+                mediaType: 'audio',
+                plainText: '',
+                cipherText: '',
+                audioDataUrl: audioDataUrl,
+                audioDuration: duration,
+                cipherAudio: cipherAudio,
+                replyTo: replyData,
+                likes: [],
+                isDeleted: false,
+                time: currentTime,
+                isMine: true
             });
-            return list;
+
+            clearReplyTarget();
+            renderMessages(false);
+
+            const basePayload = {
+                type: 'CHAT_AUDIO',
+                msgId: msgId,
+                senderId: state.myId,
+                sender: state.nickname,
+                duration: duration,
+                replyTo: replyData,
+                time: currentTime
+            };
+
+            if (state.isHost) {
+                broadcastFromHost({ ...basePayload, cipherAudio: cipherAudio });
+            } else {
+                sendChunkedToHost(basePayload, 'cipherAudio', cipherAudio);
+            }
         }
 
-        function updateRoomHeaderUI() {
-            const totalCount = 1 + state.participants.length;
-            participantCountLabel.textContent = `${totalCount} Kişi`;
+        // ==========================================
+        // 7. KATILIMCI & ODA YÖNETİMİ
+        // ==========================================
+        function updateParticipantsUI() {
+            const total = state.participants.length;
+            participantCountLabel.textContent = `${total} Kişi`;
+            modalRoomSubtitle.textContent = `Oda: ${state.roomId} • ${total} Katılımcı`;
+
+            const others = state.participants.filter(p => p.id !== state.myId);
+            if (others.length === 0) {
+                peerTitle.textContent = state.isHost ? 'Katılımcı Bekleniyor...' : 'Odaya Bağlanılıyor...';
+                connectionDot.className = 'w-2 h-2 rounded-full bg-amber-400 status-dot-pulse shrink-0';
+            } else if (others.length === 1) {
+                peerTitle.textContent = others[0].nickname;
+                connectionDot.className = 'w-2 h-2 rounded-full bg-emerald-400 shrink-0';
+            } else {
+                peerTitle.textContent = `${others[0].nickname} +${others.length - 1} kişi`;
+                connectionDot.className = 'w-2 h-2 rounded-full bg-emerald-400 shrink-0';
+            }
 
             if (state.isRoomLocked) {
                 headerLockBadge.classList.remove('hidden');
@@ -902,669 +951,764 @@
                 modalLockBtn.classList.remove('border-rose-500/40', 'text-rose-300');
             }
 
-            if (state.participants.length === 0) {
-                connectionDot.className = "w-2 h-2 rounded-full bg-amber-400 status-dot-pulse shrink-0";
-                peerTitle.textContent = state.isHost ? "Katılımcı Bekleniyor..." : "Odaya Bağlanılıyor...";
-            } else if (state.participants.length === 1) {
-                connectionDot.className = "w-2 h-2 rounded-full bg-emerald-400 shrink-0";
-                peerTitle.textContent = state.participants[0].nickname;
-            } else {
-                connectionDot.className = "w-2 h-2 rounded-full bg-emerald-400 shrink-0";
-                const names = state.participants.map(p => p.nickname).join(', ');
-                peerTitle.textContent = names;
-            }
+            hostLockSection.classList.toggle('hidden', !state.isHost);
 
-            renderParticipantsModal();
-        }
-
-        function renderParticipantsModal() {
-            modalRoomSubtitle.textContent = `Oda Kodu: ${state.roomId} • ${state.isRoomLocked ? '🔒 Kilitli' : '🔓 Açık'}`;
             participantsList.innerHTML = '';
-
-            const members = getAllRoomMembers();
-            members.forEach(m => {
+            state.participants.forEach(p => {
+                const isMe = p.id === state.myId;
                 const row = document.createElement('div');
-                row.className = "flex items-center justify-between p-2.5 rounded-2xl bg-zinc-950/90 border border-zinc-800/80";
+                row.className = 'flex items-center justify-between p-2.5 rounded-2xl bg-zinc-950 border border-zinc-800/90';
 
                 const left = document.createElement('div');
-                left.className = "flex items-center gap-2 min-w-0";
+                left.className = 'flex items-center gap-2 min-w-0';
+
+                const dot = document.createElement('span');
+                dot.className = 'w-2 h-2 rounded-full bg-emerald-400 shrink-0';
 
                 const nameSpan = document.createElement('span');
-                nameSpan.className = "text-xs font-medium text-zinc-100 truncate";
-                nameSpan.textContent = m.nickname + (m.isMe ? " (Sen)" : "");
+                nameSpan.className = 'text-xs font-medium text-zinc-100 truncate';
+                nameSpan.textContent = p.nickname + (isMe ? ' (Sen)' : '');
+
+                left.appendChild(dot);
                 left.appendChild(nameSpan);
 
-                if (m.isHost) {
+                if (p.isHost) {
                     const hostBadge = document.createElement('span');
-                    hostBadge.className = "text-[10px] px-1.5 py-0.5 rounded-md bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 shrink-0";
-                    hostBadge.textContent = "Kurucu";
+                    hostBadge.className = 'text-[10px] px-1.5 py-0.5 rounded bg-indigo-500/20 text-indigo-300 font-medium shrink-0';
+                    hostBadge.textContent = 'Kurucu';
                     left.appendChild(hostBadge);
                 }
 
                 row.appendChild(left);
 
-                if (state.isHost && !m.isMe) {
+                if (state.isHost && !isMe) {
                     const kickBtn = document.createElement('button');
-                    kickBtn.type = "button";
-                    kickBtn.className = "px-2.5 py-1 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 text-[11px] font-medium text-rose-400 transition shrink-0 cursor-pointer";
-                    kickBtn.textContent = "Odadan At";
-                    kickBtn.addEventListener('click', () => kickParticipant(m.peerId));
+                    kickBtn.type = 'button';
+                    kickBtn.className = 'px-2.5 py-1 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 text-[11px] font-medium text-rose-400 transition shrink-0 cursor-pointer';
+                    kickBtn.textContent = 'Odadan At';
+                    kickBtn.addEventListener('click', () => kickParticipant(p.id));
                     row.appendChild(kickBtn);
                 }
 
                 participantsList.appendChild(row);
             });
-
-            if (state.isHost) {
-                hostLockSection.classList.remove('hidden');
-            } else {
-                hostLockSection.classList.add('hidden');
-            }
         }
 
-        function syncRoomRosterToAll() {
-            if (!state.isHost) return;
-            const roster = getAllRoomMembers().map(m => ({
-                peerId: m.peerId,
-                nickname: m.nickname,
-                isHost: m.isHost
-            }));
-            broadcastPacket({
-                type: 'ROOM_STATE',
-                locked: state.isRoomLocked,
-                roster: roster
+        function broadcastFromHost(payload, excludeConn = null) {
+            state.connections.forEach(conn => {
+                if (conn && conn.open && conn !== excludeConn) {
+                    if (payload.type === 'CHAT_PHOTO' && payload.cipherPhoto && payload.cipherPhoto.length > CHUNK_SIZE) {
+                        sendChunkedOverConn(conn, payload, 'cipherPhoto', payload.cipherPhoto);
+                    } else if (payload.type === 'CHAT_AUDIO' && payload.cipherAudio && payload.cipherAudio.length > CHUNK_SIZE) {
+                        sendChunkedOverConn(conn, payload, 'cipherAudio', payload.cipherAudio);
+                    } else {
+                        conn.send(payload);
+                    }
+                }
             });
         }
 
-        function kickParticipant(targetPeerId) {
+        function sendChunkedOverConn(conn, basePayload, fieldKey, bigString) {
+            const chunkId = 'chk_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
+            const totalChunks = Math.ceil(bigString.length / CHUNK_SIZE);
+            for (let i = 0; i < totalChunks; i++) {
+                const part = bigString.slice(i * CHUNK_SIZE, (i + 1) * CHUNK_SIZE);
+                conn.send({
+                    type: 'DATA_CHUNK',
+                    chunkId: chunkId,
+                    index: i,
+                    total: totalChunks,
+                    part: part,
+                    fieldKey: fieldKey,
+                    meta: i === 0 ? basePayload : null
+                });
+            }
+        }
+
+        function sendChunkedToHost(basePayload, fieldKey, bigString) {
+            const hostConn = state.connections[0];
+            if (!hostConn || !hostConn.open) return;
+            if (bigString.length <= CHUNK_SIZE) {
+                hostConn.send({ ...basePayload, [fieldKey]: bigString });
+                return;
+            }
+            sendChunkedOverConn(hostConn, basePayload, fieldKey, bigString);
+        }
+
+        function syncRoomStateToAll() {
             if (!state.isHost) return;
-            const targetConn = state.connections.find(c => c.peer === targetPeerId);
-            const targetInfo = state.participants.find(p => p.peerId === targetPeerId);
+            updateParticipantsUI();
+            broadcastFromHost({
+                type: 'ROOM_STATE',
+                participants: state.participants,
+                isLocked: state.isRoomLocked
+            });
+        }
+
+        function kickParticipant(targetId) {
+            if (!state.isHost) return;
+            const target = state.participants.find(p => p.id === targetId);
+            const targetConn = state.connections.find(c => c._participantId === targetId);
 
             if (targetConn && targetConn.open) {
-                targetConn.send({ type: 'KICKED', reason: 'Oda kurucusu tarafından odadan çıkarıldın.' });
+                targetConn.send({ type: 'KICKED', reason: 'Oda kurucusu tarafından odadan çıkarıldınız.' });
                 setTimeout(() => {
                     try { targetConn.close(); } catch (e) {}
                 }, 200);
             }
 
-            state.connections = state.connections.filter(c => c.peer !== targetPeerId);
-            state.participants = state.participants.filter(p => p.peerId !== targetPeerId);
-            updateRoomHeaderUI();
-            syncRoomRosterToAll();
+            state.connections = state.connections.filter(c => c._participantId !== targetId);
+            state.participants = state.participants.filter(p => p.id !== targetId);
+            syncRoomStateToAll();
 
-            if (targetInfo) {
-                addSystemMessage(`🚫 ${targetInfo.nickname} odadan çıkarıldı.`);
+            if (target) {
+                appendSystemMessage(`🚫 ${target.nickname} odadan çıkarıldı.`);
             }
         }
 
-        function toggleRoomLock() {
+        modalLockBtn.addEventListener('click', () => {
             if (!state.isHost) return;
             state.isRoomLocked = !state.isRoomLocked;
-            updateRoomHeaderUI();
-            syncRoomRosterToAll();
-            addSystemMessage(state.isRoomLocked ? '🔒 Oda kilitlendi. Dışarıdan yeni girişler kapatıldı.' : '🔓 Oda kilidi açıldı.');
-        }
+            syncRoomStateToAll();
+            appendSystemMessage(state.isRoomLocked
+                ? '🔒 Oda kilitlendi. Artık dışarıdan yeni kimse katılamaz.'
+                : '🔓 Oda kilidi açıldı.');
+        });
 
         openParticipantsBtn.addEventListener('click', () => {
-            renderParticipantsModal();
+            updateParticipantsUI();
             participantsModal.classList.remove('hidden');
         });
-        closeParticipantsBtn.addEventListener('click', () => participantsModal.classList.add('hidden'));
-        modalLockBtn.addEventListener('click', toggleRoomLock);
+
+        closeParticipantsBtn.addEventListener('click', () => {
+            participantsModal.classList.add('hidden');
+        });
+
+        participantsModal.addEventListener('click', (e) => {
+            if (e.target === participantsModal) {
+                participantsModal.classList.add('hidden');
+            }
+        });
 
         // ==========================================
-        // 8. WEBRTC / PEERJS BAĞLANTI MOTORU
+        // 8. GİRİŞ & DAVET LİNKİ ALGILAMA
         // ==========================================
-        function startSession() {
+        function checkInviteHash() {
+            const hash = window.location.hash;
+            if (hash && hash.includes('oda=')) {
+                const code = hash.split('oda=')[1].split('&')[0].trim().toUpperCase();
+                if (code) {
+                    if (state.peer && !state.peer.destroyed && state.roomId && state.roomId !== code) {
+                        leaveRoomToLogin(true);
+                    }
+                    roomCodeInput.value = code;
+                    inviteBanner.classList.remove('hidden');
+                    updateStartButtonMode();
+                }
+            }
+        }
+
+        function updateStartButtonMode() {
+            const val = roomCodeInput.value.trim();
+            if (val.length > 0) {
+                startBtnText.textContent = "Odaya Katıl";
+            } else {
+                startBtnText.textContent = "Yeni Oda Kur";
+            }
+        }
+
+        roomCodeInput.addEventListener('input', updateStartButtonMode);
+        window.addEventListener('hashchange', checkInviteHash);
+        checkInviteHash();
+
+        startBtn.addEventListener('click', () => {
             const nick = nicknameInput.value.trim();
             if (!nick) {
-                showToast('Lütfen önce bir ad yaz.', '⚠️');
+                showToast('Lütfen önce bir ad yaz!', '⚠️');
                 nicknameInput.focus();
                 return;
             }
 
             state.nickname = nick;
             state.wasKickedOrLocked = false;
-            try { sessionStorage.setItem('gizlidm_nick', nick); } catch (e) {}
+            const enteredCode = roomCodeInput.value.trim().toUpperCase();
 
-            const inputCode = roomCodeInput.value.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
-
-            startBtn.disabled = true;
-            startBtnText.textContent = 'Bağlanılıyor...';
-
-            if (inputCode.length > 0) {
+            if (enteredCode) {
                 state.isHost = false;
-                state.roomId = inputCode;
-                initGuestPeer(inputCode);
+                state.roomId = enteredCode;
+                initPeerAsGuest(enteredCode);
             } else {
                 state.isHost = true;
                 state.roomId = generateRoomCode();
-                initHostPeer(state.roomId);
+                initPeerAsHost(state.roomId);
             }
+        });
+
+        function openChatUI() {
+            loginScreen.classList.add('hidden');
+            chatScreen.classList.remove('hidden');
+            displayRoomCode.textContent = state.roomId;
+            state.participants = [{
+                id: state.myId,
+                nickname: state.nickname,
+                isHost: state.isHost
+            }];
+            updateParticipantsUI();
+            updateAppSwitcherShield();
+            messageInput.focus();
         }
 
-        startBtn.addEventListener('click', startSession);
-        nicknameInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') startSession(); });
-        roomCodeInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') startSession(); });
+        // ==========================================
+        // 9. P2P BAĞLANTI MOTORU (HOST & GUEST)
+        // ==========================================
+        function initPeerAsHost(roomCode) {
+            startBtn.disabled = true;
+            startBtnText.textContent = "Oda Kuruluyor...";
 
-        function initHostPeer(code) {
-            const fullPeerId = PEER_PREFIX + code;
-            state.peer = new Peer(fullPeerId, PEER_CONFIG);
+            const peerId = PEER_PREFIX + roomCode;
+            state.peer = new Peer(peerId, PEER_CONFIG);
 
             state.peer.on('open', () => {
-                enterChatScreen();
-                updateRoomHeaderUI();
-                addSystemMessage(`Oda kuruldu. Kod: ${code} — Arkadaşına davet linkini veya kodu gönder.`);
+                startBtn.disabled = false;
+                updateStartButtonMode();
+                openChatUI();
+                appendSystemMessage(`Oda kuruldu (${roomCode}). Davet linkini göndererek konuşmaya başlayabilirsin.`);
             });
 
             state.peer.on('connection', (conn) => {
                 if (state.isRoomLocked) {
                     conn.on('open', () => {
-                        conn.send({ type: 'ROOM_LOCKED', reason: 'Bu oda şu anda kilitli, yeni katılımcı kabul edilmiyor.' });
-                        setTimeout(() => { try { conn.close(); } catch (e) {} }, 250);
+                        conn.send({ type: 'ROOM_LOCKED', reason: 'Bu oda kurucu tarafından kilitlenmiş.' });
+                        setTimeout(() => { try { conn.close(); } catch (e) {} }, 200);
                     });
                     return;
                 }
-                setupConnectionHandlers(conn);
+                setupHostConnection(conn);
             });
 
             state.peer.on('disconnected', () => {
-                if (!state.wasKickedOrLocked && state.peer && !state.peer.destroyed) {
+                if (state.peer && !state.peer.destroyed && !state.wasKickedOrLocked) {
                     try { state.peer.reconnect(); } catch (e) {}
                 }
             });
 
             state.peer.on('error', (err) => {
-                resetLoginButton();
+                startBtn.disabled = false;
+                updateStartButtonMode();
                 if (err.type === 'unavailable-id') {
                     showToast('Bu oda kodu şu an kullanımda, tekrar dene.', '⚠️');
                 } else {
-                    showToast('Bağlantı hatası: ' + err.type, '⚠️');
+                    showToast('Bağlantı yenileniyor...', '🔄');
                 }
             });
         }
 
-        function initGuestPeer(code) {
+        function setupHostConnection(conn) {
+            conn.on('open', () => {
+                state.connections.push(conn);
+            });
+
+            conn.on('data', (data) => {
+                if (!data || !data.type) return;
+
+                if (data.type === 'DATA_CHUNK') {
+                    handleIncomingChunk(data, (fullPayload) => {
+                        processHostMessage(conn, fullPayload);
+                    });
+                    return;
+                }
+
+                processHostMessage(conn, data);
+            });
+
+            conn.on('close', () => {
+                const leftUser = state.participants.find(p => p.id === conn._participantId);
+                state.connections = state.connections.filter(c => c !== conn);
+                if (leftUser) {
+                    state.participants = state.participants.filter(p => p.id !== leftUser.id);
+                    syncRoomStateToAll();
+                    appendSystemMessage(`👋 ${leftUser.nickname} odadan ayrıldı.`);
+                }
+            });
+        }
+
+        function processHostMessage(conn, data) {
+            if (data.type === 'HELLO') {
+                conn._participantId = data.senderId;
+                state.participants = state.participants.filter(p => p.id !== data.senderId);
+                state.participants.push({
+                    id: data.senderId,
+                    nickname: data.nickname,
+                    isHost: false
+                });
+                syncRoomStateToAll();
+                appendSystemMessage(`🟢 ${data.nickname} odaya katıldı.`);
+            } else if (data.type === 'CHAT') {
+                handleIncomingChat(data);
+                broadcastFromHost(data, conn);
+            } else if (data.type === 'CHAT_PHOTO') {
+                handleIncomingPhoto(data);
+                broadcastFromHost(data, conn);
+            } else if (data.type === 'CHAT_AUDIO') {
+                handleIncomingAudio(data);
+                broadcastFromHost(data, conn);
+            } else if (data.type === 'LIKE_TOGGLE') {
+                handleIncomingLikeToggle(data);
+                broadcastFromHost(data, conn);
+            } else if (data.type === 'DELETE_MSG') {
+                handleIncomingDeleteMsg(data);
+                broadcastFromHost(data, conn);
+            } else if (data.type === 'TYPING') {
+                showTypingIndicator(data.sender);
+                broadcastFromHost(data, conn);
+            }
+        }
+
+        function initPeerAsGuest(roomCode) {
+            startBtn.disabled = true;
+            startBtnText.textContent = "Odaya Bağlanılıyor...";
             state.retryCount = 0;
+
             state.peer = new Peer(PEER_CONFIG);
 
             state.peer.on('open', () => {
-                enterChatScreen();
-                updateRoomHeaderUI();
-                attemptGuestConnect(code);
+                attemptGuestConnect(roomCode);
             });
 
             state.peer.on('disconnected', () => {
-                if (!state.wasKickedOrLocked && state.peer && !state.peer.destroyed) {
+                if (state.peer && !state.peer.destroyed && !state.wasKickedOrLocked) {
                     try { state.peer.reconnect(); } catch (e) {}
                 }
             });
 
             state.peer.on('error', (err) => {
                 if (err.type === 'peer-unavailable') {
-                    if (!state.wasKickedOrLocked && state.connections.length === 0) {
-                        scheduleGuestRetry(code);
-                    }
-                    return;
+                    scheduleGuestRetry(roomCode);
+                } else {
+                    startBtn.disabled = false;
+                    updateStartButtonMode();
+                    showToast('Bağlantı hatası: ' + err.type, '⚠️');
                 }
-                resetLoginButton();
-                showToast('Ağ hatası oluştu: ' + err.type, '⚠️');
             });
         }
 
-        function attemptGuestConnect(code) {
-            if (state.wasKickedOrLocked || !state.peer || state.peer.destroyed) return;
-            if (state.connections.some(c => c.open)) return;
-
-            const hostPeerId = PEER_PREFIX + code;
-            const conn = state.peer.connect(hostPeerId, { reliable: true });
-            setupConnectionHandlers(conn);
-
-            clearTimeout(state.retryTimer);
-            state.retryTimer = setTimeout(() => {
-                if (!state.wasKickedOrLocked && !state.connections.some(c => c.open)) {
-                    try { conn.close(); } catch (e) {}
-                    scheduleGuestRetry(code);
-                }
-            }, 3500);
-        }
-
-        function scheduleGuestRetry(code) {
-            if (state.wasKickedOrLocked) return;
+        function scheduleGuestRetry(roomCode) {
+            if (state.wasKickedOrLocked || state.connections.length > 0) return;
             state.retryCount++;
-            if (state.retryCount === 1) {
-                peerTitle.textContent = "Oda Aranıyor...";
-                addSystemMessage("Oda kurucusunun ekranı aktifleşene kadar otomatik bağlanılıyor...");
+            if (state.retryCount <= 12) {
+                startBtnText.textContent = `Oda aranıyor (${state.retryCount}/12)...`;
+                clearTimeout(state.retryTimer);
+                state.retryTimer = setTimeout(() => {
+                    attemptGuestConnect(roomCode);
+                }, 2000);
+            } else {
+                startBtn.disabled = false;
+                updateStartButtonMode();
+                showToast('Oda bulunamadı. Karşı tarafın ekranı açık olmalı.', '❌');
             }
-            clearTimeout(state.retryTimer);
-            state.retryTimer = setTimeout(() => {
-                attemptGuestConnect(code);
-            }, 2200);
         }
 
-        document.addEventListener('visibilitychange', () => {
-            updateAppSwitcherShield();
+        function attemptGuestConnect(roomCode) {
+            if (!state.peer || state.peer.destroyed || state.wasKickedOrLocked) return;
+            const hostPeerId = PEER_PREFIX + roomCode;
+            const conn = state.peer.connect(hostPeerId, { reliable: true });
+            let isOpened = false;
 
-            if (!document.hidden && state.peer && !state.peer.destroyed && !state.wasKickedOrLocked) {
-                if (state.peer.disconnected) {
-                    try { state.peer.reconnect(); } catch (e) {}
+            const connTimeout = setTimeout(() => {
+                if (!isOpened) {
+                    try { conn.close(); } catch (e) {}
+                    scheduleGuestRetry(roomCode);
                 }
-                if (!state.isHost && state.connections.length === 0 && state.roomId) {
-                    attemptGuestConnect(state.roomId);
+            }, 4000);
+
+            conn.on('open', () => {
+                isOpened = true;
+                clearTimeout(connTimeout);
+                clearTimeout(state.retryTimer);
+
+                state.connections = [conn];
+                startBtn.disabled = false;
+                updateStartButtonMode();
+
+                if (chatScreen.classList.contains('hidden')) {
+                    openChatUI();
+                    appendSystemMessage(`🟢 ${roomCode} odasına bağlandın.`);
+                }
+
+                conn.send({
+                    type: 'HELLO',
+                    senderId: state.myId,
+                    nickname: state.nickname
+                });
+            });
+
+            conn.on('data', (data) => {
+                if (!data || !data.type) return;
+
+                if (data.type === 'DATA_CHUNK') {
+                    handleIncomingChunk(data, (fullPayload) => {
+                        processGuestMessage(fullPayload);
+                    });
+                    return;
+                }
+
+                processGuestMessage(data);
+            });
+
+            conn.on('close', () => {
+                state.connections = [];
+                if (!state.wasKickedOrLocked && !chatScreen.classList.contains('hidden')) {
+                    peerTitle.textContent = 'Bağlantı Koptu...';
+                    connectionDot.className = 'w-2 h-2 rounded-full bg-rose-500 status-dot-pulse shrink-0';
+                    appendSystemMessage('🔴 Oda kurucusuyla bağlantı kesildi.');
+                }
+            });
+        }
+
+        function processGuestMessage(data) {
+            if (data.type === 'ROOM_LOCKED') {
+                state.wasKickedOrLocked = true;
+                leaveRoomToLogin(false);
+                showToast(data.reason || 'Oda kilitli.', '🔒');
+            } else if (data.type === 'KICKED') {
+                state.wasKickedOrLocked = true;
+                leaveRoomToLogin(false);
+                showToast(data.reason || 'Odadan çıkarıldınız.', '🚫');
+            } else if (data.type === 'ROOM_STATE') {
+                state.participants = data.participants || [];
+                state.isRoomLocked = !!data.isLocked;
+                updateParticipantsUI();
+            } else if (data.type === 'CHAT') {
+                handleIncomingChat(data);
+            } else if (data.type === 'CHAT_PHOTO') {
+                handleIncomingPhoto(data);
+            } else if (data.type === 'CHAT_AUDIO') {
+                handleIncomingAudio(data);
+            } else if (data.type === 'LIKE_TOGGLE') {
+                handleIncomingLikeToggle(data);
+            } else if (data.type === 'DELETE_MSG') {
+                handleIncomingDeleteMsg(data);
+            } else if (data.type === 'TYPING') {
+                showTypingIndicator(data.sender);
+            }
+        }
+
+        function handleIncomingChunk(chunkData, onComplete) {
+            const { chunkId, index, total, part, fieldKey, meta } = chunkData;
+            if (!state.incomingChunks[chunkId]) {
+                state.incomingChunks[chunkId] = {
+                    parts: new Array(total),
+                    received: 0,
+                    total: total,
+                    fieldKey: fieldKey || 'cipherPhoto',
+                    meta: null
+                };
+            }
+            const entry = state.incomingChunks[chunkId];
+            if (meta) entry.meta = meta;
+            if (!entry.parts[index]) {
+                entry.parts[index] = part;
+                entry.received++;
+            }
+            if (entry.received === entry.total && entry.meta) {
+                const fullData = entry.parts.join('');
+                const completedPayload = { ...entry.meta, [entry.fieldKey]: fullData };
+                delete state.incomingChunks[chunkId];
+                onComplete(completedPayload);
+            }
+        }
+
+        // ==========================================
+        // 10. MESAJ GÖNDERME, TEPKİ, SİLME & ÇİZİM
+        // ==========================================
+        messageInput.addEventListener('input', () => {
+            const now = Date.now();
+            if (now - state.lastTypingSent > 1500 && state.connections.length > 0) {
+                state.lastTypingSent = now;
+                const payload = { type: 'TYPING', sender: state.nickname };
+                if (state.isHost) {
+                    broadcastFromHost(payload);
+                } else if (state.connections[0] && state.connections[0].open) {
+                    state.connections[0].send(payload);
                 }
             }
         });
 
-        function setupConnectionHandlers(conn) {
-            conn.on('open', () => {
-                clearTimeout(state.retryTimer);
-                if (!state.connections.find(c => c.peer === conn.peer)) {
-                    state.connections.push(conn);
-                }
-                conn.send({
-                    type: 'HANDSHAKE',
-                    nickname: state.nickname,
-                    isHost: state.isHost
-                });
-            });
-
-            conn.on('data', (packet) => {
-                handleIncomingPacket(conn, packet);
-            });
-
-            conn.on('close', () => {
-                handlePeerDisconnect(conn);
-            });
-
-            conn.on('error', () => {
-                handlePeerDisconnect(conn);
-            });
-        }
-
-        function handleIncomingPacket(sourceConn, packet) {
-            if (!packet || typeof packet !== 'object') return;
-
-            if (packet.type === 'KICKED' || packet.type === 'ROOM_LOCKED') {
-                state.wasKickedOrLocked = true;
-                clearTimeout(state.retryTimer);
-                showToast(packet.reason || 'Odaya erişim kapatıldı.', '🚫');
-                leaveRoomToLogin();
-                return;
-            }
-
-            if (packet.type === 'HANDSHAKE') {
-                const remoteNick = packet.nickname || 'Misafir';
-                const existing = state.participants.find(p => p.peerId === sourceConn.peer);
-                if (!existing) {
-                    state.participants.push({
-                        peerId: sourceConn.peer,
-                        nickname: remoteNick,
-                        isHost: !!packet.isHost
-                    });
-                    addSystemMessage(`🟢 ${remoteNick} sohbete katıldı.`);
-                    showToast(`${remoteNick} bağlandı`, '🟢');
-                }
-                updateRoomHeaderUI();
-
-                if (state.isHost) {
-                    syncRoomRosterToAll();
-                }
-
-            } else if (packet.type === 'ROOM_STATE') {
-                state.isRoomLocked = !!packet.locked;
-                if (Array.isArray(packet.roster) && state.peer) {
-                    state.participants = packet.roster
-                        .filter(m => m.peerId !== state.peer.id)
-                        .map(m => ({
-                            peerId: m.peerId,
-                            nickname: m.nickname,
-                            isHost: !!m.isHost
-                        }));
-                }
-                updateRoomHeaderUI();
-
-            } else if (packet.type === 'CHAT_CHUNK') {
-                const cid = packet.chunkId;
-                if (!state.incomingChunks[cid]) {
-                    state.incomingChunks[cid] = {
-                        parts: new Array(packet.total),
-                        received: 0,
-                        total: packet.total
-                    };
-                }
-                const entry = state.incomingChunks[cid];
-                if (!entry.parts[packet.index]) {
-                    entry.parts[packet.index] = packet.data;
-                    entry.received++;
-                }
-                if (state.isHost && sourceConn) {
-                    broadcastPacket(packet, sourceConn);
-                }
-                if (entry.received === entry.total) {
-                    const fullJsonStr = entry.parts.join('');
-                    delete state.incomingChunks[cid];
-                    try {
-                        const reconstructedPacket = JSON.parse(fullJsonStr);
-                        handleIncomingPacket(null, reconstructedPacket);
-                    } catch (e) {}
-                }
-
-            } else if (packet.type === 'CHAT') {
-                const plain = packet.cipher ? decryptPayload(packet.cipher, state.roomId) : '';
-                const mediaDataUrl = packet.mediaCipher ? decryptPayload(packet.mediaCipher, state.roomId) : null;
-                let resolvedReply = null;
-                if (packet.replyTo && typeof packet.replyTo === 'object') {
-                    resolvedReply = {
-                        id: packet.replyTo.id || '',
-                        sender: packet.replyTo.sender || '',
-                        summary: packet.replyTo.cipherSummary
-                            ? decryptPayload(packet.replyTo.cipherSummary, state.roomId)
-                            : (packet.replyTo.summary || '')
-                    };
-                }
-
-                const newMsg = {
-                    id: packet.msgId || generateMsgId(),
-                    sender: packet.sender || 'Katılımcı',
-                    isMine: false,
-                    plainText: plain,
-                    cipherText: packet.cipher || '',
-                    mediaType: packet.mediaType || (mediaDataUrl ? 'photo' : null),
-                    mediaDataUrl: mediaDataUrl,
-                    audioDuration: packet.audioDuration || 0,
-                    time: packet.time || getCurrentTime(),
-                    likedBy: [],
-                    replyTo: resolvedReply
-                };
-                state.messages.push(newMsg);
+        function showTypingIndicator(senderName) {
+            typingIndicator.textContent = `${senderName} yazıyor...`;
+            typingIndicator.classList.remove('hidden');
+            clearTimeout(state.typingTimeout);
+            state.typingTimeout = setTimeout(() => {
                 typingIndicator.classList.add('hidden');
-                renderMessages();
-
-                if (state.isHost && sourceConn) {
-                    broadcastPacket(packet, sourceConn);
-                }
-
-            } else if (packet.type === 'MSG_REACT') {
-                const targetMsg = state.messages.find(m => m.id === packet.msgId);
-                if (targetMsg && packet.userId) {
-                    if (!Array.isArray(targetMsg.likedBy)) targetMsg.likedBy = [];
-                    if (packet.liked) {
-                        if (!targetMsg.likedBy.includes(packet.userId)) {
-                            targetMsg.likedBy.push(packet.userId);
-                        }
-                    } else {
-                        targetMsg.likedBy = targetMsg.likedBy.filter(id => id !== packet.userId);
-                    }
-                    renderMessages(true);
-                }
-                if (state.isHost && sourceConn) {
-                    broadcastPacket(packet, sourceConn);
-                }
-
-            } else if (packet.type === 'MSG_DELETE') {
-                deleteMessage(packet.msgId, true);
-                if (state.isHost && sourceConn) {
-                    broadcastPacket(packet, sourceConn);
-                }
-
-            } else if (packet.type === 'TYPING') {
-                const typerName = packet.sender || 'Karşı taraf';
-                typingIndicator.textContent = `${typerName} yazıyor...`;
-                typingIndicator.classList.remove('hidden');
-                clearTimeout(state.typingTimeout);
-                state.typingTimeout = setTimeout(() => {
-                    typingIndicator.classList.add('hidden');
-                }, 2000);
-
-                if (state.isHost && sourceConn) {
-                    broadcastPacket(packet, sourceConn);
-                }
-            }
-        }
-
-        function broadcastPacket(packet, excludeConn = null) {
-            state.connections.forEach(c => {
-                if (c.open && c !== excludeConn) {
-                    c.send(packet);
-                }
-            });
-        }
-
-        function sendControlPacket(packet) {
-            if (state.isHost) {
-                broadcastPacket(packet);
-            } else {
-                const hostConn = state.connections.find(c => c.open);
-                if (hostConn) hostConn.send(packet);
-            }
-        }
-
-        function sendLargePacket(packet) {
-            const rawJson = JSON.stringify(packet);
-            if (rawJson.length <= CHUNK_SIZE) {
-                sendControlPacket(packet);
-                return;
-            }
-            const chunkId = 'chk_' + Date.now() + '_' + Math.random().toString(36).substring(2, 7);
-            const total = Math.ceil(rawJson.length / CHUNK_SIZE);
-            for (let i = 0; i < total; i++) {
-                const part = rawJson.slice(i * CHUNK_SIZE, (i + 1) * CHUNK_SIZE);
-                const chunkPacket = {
-                    type: 'CHAT_CHUNK',
-                    chunkId: chunkId,
-                    index: i,
-                    total: total,
-                    data: part
-                };
-                sendControlPacket(chunkPacket);
-            }
-        }
-
-        function handlePeerDisconnect(closedConn) {
-            const leftPerson = state.participants.find(p => p.peerId === closedConn.peer);
-            state.connections = state.connections.filter(c => c.peer !== closedConn.peer);
-            state.participants = state.participants.filter(p => p.peerId !== closedConn.peer);
-            typingIndicator.classList.add('hidden');
-
-            if (state.wasKickedOrLocked) return;
-
-            if (!state.isHost && state.connections.length === 0) {
-                state.participants = [];
-                updateRoomHeaderUI();
-                addSystemMessage('🔴 Oda sahibi ayrıldı veya bağlantı koptu. Yeniden bağlanılıyor...');
-                scheduleGuestRetry(state.roomId);
-                return;
-            }
-
-            if (leftPerson) {
-                addSystemMessage(`🔴 ${leftPerson.nickname} odadan ayrıldı.`);
-            }
-            updateRoomHeaderUI();
-            if (state.isHost) {
-                syncRoomRosterToAll();
-            }
-        }
-
-        function enterChatScreen() {
-            resetLoginButton();
-            loginScreen.classList.add('hidden');
-            chatScreen.classList.remove('hidden');
-            displayRoomCode.textContent = state.roomId;
-            try {
-                history.replaceState(null, '', '#oda=' + state.roomId);
-            } catch (e) {}
-            messageInput.focus();
-        }
-
-        function resetLoginButton() {
-            startBtn.disabled = false;
-            updateStartButtonMode();
-        }
-
-        // ==========================================
-        // 9. MESAJ GÖNDERME, BEĞENME, YANITLAMA & SİLME
-        // ==========================================
-        function buildReplyPacketPayload(replyObj) {
-            if (!replyObj) return null;
-            return {
-                id: replyObj.id,
-                sender: replyObj.sender,
-                cipherSummary: encryptPayload(replyObj.summary, state.roomId)
-            };
+            }, 2200);
         }
 
         messageForm.addEventListener('submit', (e) => {
             e.preventDefault();
             const text = messageInput.value.trim();
-            const photoUrl = state.pendingPhotoDataUrl;
+            const photoData = state.pendingPhotoDataUrl;
 
-            if (!text && !photoUrl) return;
-
-            const hasActiveConnection = state.connections.some(c => c.open);
-            if (!hasActiveConnection) {
-                showToast('Henüz odada başka kimse yok.', '⏳');
-                return;
-            }
+            if (!text && !photoData) return;
 
             const msgId = generateMsgId();
-            const cipher = text ? encryptPayload(text, state.roomId) : '';
-            const mediaCipher = photoUrl ? encryptPayload(photoUrl, state.roomId) : null;
-            const nowTime = getCurrentTime();
-            const replySnapshot = state.replyingTo ? { ...state.replyingTo } : null;
+            const currentTime = getCurrentTime();
+            const cipherText = text ? encryptPayload(text, state.roomId) : '';
+            const replyData = state.replyingTo ? { ...state.replyingTo } : null;
 
-            const packet = {
-                type: 'CHAT',
-                msgId: msgId,
-                sender: state.nickname,
-                cipher: cipher,
-                mediaType: photoUrl ? 'photo' : null,
-                mediaCipher: mediaCipher,
-                time: nowTime,
-                replyTo: buildReplyPacketPayload(replySnapshot)
-            };
+            if (photoData) {
+                const cipherPhoto = encryptPayload(photoData, state.roomId);
 
-            if (photoUrl) {
-                sendLargePacket(packet);
-            } else {
-                sendControlPacket(packet);
+                state.messages.push({
+                    id: msgId,
+                    senderId: state.myId,
+                    sender: state.nickname,
+                    mediaType: 'photo',
+                    plainText: text,
+                    cipherText: cipherText,
+                    photoDataUrl: photoData,
+                    cipherPhoto: cipherPhoto,
+                    replyTo: replyData,
+                    likes: [],
+                    isDeleted: false,
+                    time: currentTime,
+                    isMine: true
+                });
+
+                messageInput.value = '';
+                clearPendingPhoto();
+                clearReplyTarget();
+                renderMessages(false);
+
+                const basePayload = {
+                    type: 'CHAT_PHOTO',
+                    msgId: msgId,
+                    senderId: state.myId,
+                    sender: state.nickname,
+                    cipherText: cipherText,
+                    replyTo: replyData,
+                    time: currentTime
+                };
+
+                if (state.isHost) {
+                    broadcastFromHost({ ...basePayload, cipherPhoto: cipherPhoto });
+                } else {
+                    sendChunkedToHost(basePayload, 'cipherPhoto', cipherPhoto);
+                }
+                return;
             }
 
             state.messages.push({
                 id: msgId,
+                senderId: state.myId,
                 sender: state.nickname,
-                isMine: true,
+                mediaType: 'text',
                 plainText: text,
-                cipherText: cipher,
-                mediaType: photoUrl ? 'photo' : null,
-                mediaDataUrl: photoUrl,
-                time: nowTime,
-                likedBy: [],
-                replyTo: replySnapshot
+                cipherText: cipherText,
+                replyTo: replyData,
+                likes: [],
+                isDeleted: false,
+                time: currentTime,
+                isMine: true
             });
 
             messageInput.value = '';
-            clearPendingPhoto();
             clearReplyTarget();
-            renderMessages();
-        });
+            renderMessages(false);
 
-        function sendAudioMessage(audioDataUrl, durationSec) {
-            const hasActiveConnection = state.connections.some(c => c.open);
-            if (!hasActiveConnection) {
-                showToast('Henüz odada başka kimse yok.', '⏳');
-                return;
-            }
-
-            const msgId = generateMsgId();
-            const mediaCipher = encryptPayload(audioDataUrl, state.roomId);
-            const nowTime = getCurrentTime();
-            const replySnapshot = state.replyingTo ? { ...state.replyingTo } : null;
-
-            const packet = {
+            const payload = {
                 type: 'CHAT',
                 msgId: msgId,
+                senderId: state.myId,
                 sender: state.nickname,
-                cipher: '',
-                mediaType: 'audio',
-                mediaCipher: mediaCipher,
-                audioDuration: durationSec,
-                time: nowTime,
-                replyTo: buildReplyPacketPayload(replySnapshot)
+                cipherText: cipherText,
+                replyTo: replyData,
+                time: currentTime
             };
 
-            sendLargePacket(packet);
+            if (state.isHost) {
+                broadcastFromHost(payload);
+            } else if (state.connections[0] && state.connections[0].open) {
+                state.connections[0].send(payload);
+            } else {
+                showToast('Henüz odaya bağlı değil!', '⚠️');
+            }
+        });
 
+        function handleIncomingChat(data) {
+            typingIndicator.classList.add('hidden');
+            const plain = decryptPayload(data.cipherText, state.roomId);
             state.messages.push({
-                id: msgId,
-                sender: state.nickname,
-                isMine: true,
-                plainText: '',
-                cipherText: '',
-                mediaType: 'audio',
-                mediaDataUrl: audioDataUrl,
-                audioDuration: durationSec,
-                time: nowTime,
-                likedBy: [],
-                replyTo: replySnapshot
+                id: data.msgId || generateMsgId(),
+                senderId: data.senderId || 'peer',
+                sender: data.sender || 'Karşı Taraf',
+                mediaType: 'text',
+                plainText: plain,
+                cipherText: data.cipherText,
+                replyTo: data.replyTo || null,
+                likes: [],
+                isDeleted: false,
+                time: data.time || getCurrentTime(),
+                isMine: false
             });
-
-            clearReplyTarget();
-            renderMessages();
+            renderMessages(false);
         }
 
-        function toggleMessageLike(msgId, bubbleEl) {
+        function handleIncomingPhoto(data) {
+            typingIndicator.classList.add('hidden');
+            const plainCaption = data.cipherText ? decryptPayload(data.cipherText, state.roomId) : '';
+            const plainPhoto = decryptPayload(data.cipherPhoto, state.roomId);
+            state.messages.push({
+                id: data.msgId || generateMsgId(),
+                senderId: data.senderId || 'peer',
+                sender: data.sender || 'Karşı Taraf',
+                mediaType: 'photo',
+                plainText: plainCaption,
+                cipherText: data.cipherText || '',
+                photoDataUrl: plainPhoto,
+                cipherPhoto: data.cipherPhoto,
+                replyTo: data.replyTo || null,
+                likes: [],
+                isDeleted: false,
+                time: data.time || getCurrentTime(),
+                isMine: false
+            });
+            renderMessages(false);
+        }
+
+        function handleIncomingAudio(data) {
+            typingIndicator.classList.add('hidden');
+            const plainAudio = decryptPayload(data.cipherAudio, state.roomId);
+            state.messages.push({
+                id: data.msgId || generateMsgId(),
+                senderId: data.senderId || 'peer',
+                sender: data.sender || 'Karşı Taraf',
+                mediaType: 'audio',
+                plainText: '',
+                cipherText: '',
+                audioDataUrl: plainAudio,
+                audioDuration: data.duration || 1,
+                cipherAudio: data.cipherAudio,
+                replyTo: data.replyTo || null,
+                likes: [],
+                isDeleted: false,
+                time: data.time || getCurrentTime(),
+                isMine: false
+            });
+            renderMessages(false);
+        }
+
+        // Kişiye özel beğeni (herkes yalnızca kendi beğenisini ekleyip kaldırabilir)
+        function toggleMessageLike(msgId, triggerHeartBurst = false) {
             const msg = state.messages.find(m => m.id === msgId);
             if (!msg || msg.isDeleted) return;
 
-            if (!Array.isArray(msg.likedBy)) msg.likedBy = [];
-            const existingIdx = msg.likedBy.indexOf(state.myId);
-            let isNowLikedByMe = false;
+            if (!Array.isArray(msg.likes)) msg.likes = [];
+            const idx = msg.likes.findIndex(l => l.userId === state.myId);
+            let added = false;
 
-            if (existingIdx === -1) {
-                msg.likedBy.push(state.myId);
-                isNowLikedByMe = true;
+            if (idx === -1) {
+                msg.likes.push({ userId: state.myId, nickname: state.nickname });
+                added = true;
             } else {
-                msg.likedBy.splice(existingIdx, 1);
-                isNowLikedByMe = false;
+                msg.likes.splice(idx, 1);
+                added = false;
             }
 
-            if (isNowLikedByMe && bubbleEl) {
-                const burst = document.createElement('span');
-                burst.className = "pointer-events-none absolute top-1/2 left-1/2 text-3xl heart-burst-anim z-20 select-none";
-                burst.textContent = "❤️";
-                bubbleEl.appendChild(burst);
-                setTimeout(() => burst.remove(), 680);
+            renderMessages(true);
+
+            if (triggerHeartBurst && added) {
+                const bubbleEl = document.querySelector(`[data-msg-id="${msgId}"] .msg-bubble`);
+                if (bubbleEl) {
+                    const heart = document.createElement('div');
+                    heart.className = 'heart-burst-anim absolute left-1/2 top-1/2 text-3xl pointer-events-none z-20 drop-shadow-lg';
+                    heart.textContent = '❤️';
+                    bubbleEl.appendChild(heart);
+                    setTimeout(() => heart.remove(), 700);
+                }
             }
 
-            sendControlPacket({
-                type: 'MSG_REACT',
-                msgId: msg.id,
+            const payload = {
+                type: 'LIKE_TOGGLE',
+                msgId: msgId,
                 userId: state.myId,
-                liked: isNowLikedByMe
-            });
+                nickname: state.nickname,
+                liked: added
+            };
 
-            setTimeout(() => renderMessages(true), isNowLikedByMe ? 240 : 0);
+            if (state.isHost) {
+                broadcastFromHost(payload);
+            } else if (state.connections[0] && state.connections[0].open) {
+                state.connections[0].send(payload);
+            }
         }
 
-        function deleteMessage(msgId, isRemote = false) {
-            const msgIndex = state.messages.findIndex(m => m.id === msgId);
-            if (msgIndex === -1) return;
+        function handleIncomingLikeToggle(data) {
+            const msg = state.messages.find(m => m.id === data.msgId);
+            if (!msg) return;
+            if (!Array.isArray(msg.likes)) msg.likes = [];
+            const actorId = data.userId || data.nickname;
+            const idx = msg.likes.findIndex(l => l.userId === actorId);
 
-            const targetMsg = state.messages[msgIndex];
-            const canDeleteForEveryone = !isRemote && targetMsg.isMine;
+            if (data.liked) {
+                if (idx === -1) {
+                    msg.likes.push({ userId: actorId, nickname: data.nickname || 'Kullanıcı' });
+                }
+            } else if (idx !== -1) {
+                msg.likes.splice(idx, 1);
+            }
+            renderMessages(true);
+        }
 
-            if (!isRemote) {
+        function deleteMessage(msgId) {
+            const msg = state.messages.find(m => m.id === msgId);
+            if (!msg) return;
+
+            if (msg.isMine) {
+                markMessageAsDeleted(msgId);
+                const payload = {
+                    type: 'DELETE_MSG',
+                    msgId: msgId,
+                    senderId: state.myId
+                };
+                if (state.isHost) {
+                    broadcastFromHost(payload);
+                } else if (state.connections[0] && state.connections[0].open) {
+                    state.connections[0].send(payload);
+                }
+                showToast('Mesaj herkesten silindi.', '🗑️');
+            } else {
+                state.messages = state.messages.filter(m => m.id !== msgId);
+                if (state.replyingTo && state.replyingTo.id === msgId) {
+                    clearReplyTarget();
+                }
+                renderMessages(true);
+                showToast('Mesaj sizden silindi.', '🧹');
+            }
+        }
+
+        function handleIncomingDeleteMsg(data) {
+            if (!data.msgId) return;
+            markMessageAsDeleted(data.msgId);
+        }
+
+        function markMessageAsDeleted(msgId) {
+            const msg = state.messages.find(m => m.id === msgId);
+            if (!msg) return;
+
+            if (msg.mediaType === 'audio') {
                 stopActiveAudio();
             }
 
-            state.messages.splice(msgIndex, 1);
+            msg.isDeleted = true;
+            msg.plainText = '';
+            msg.cipherText = '';
+            msg.photoDataUrl = null;
+            msg.cipherPhoto = null;
+            msg.audioDataUrl = null;
+            msg.cipherAudio = null;
+            msg.likes = [];
             state.revealedMsgIds.delete(msgId);
             state.revealedPhotoIds.delete(msgId);
-
-            if (state.replyingTo && state.replyingTo.id === msgId) {
-                clearReplyTarget();
-            }
 
             state.messages.forEach(m => {
                 if (m.replyTo && m.replyTo.id === msgId) {
@@ -1572,355 +1716,271 @@
                 }
             });
 
-            if (canDeleteForEveryone) {
-                sendControlPacket({
-                    type: 'MSG_DELETE',
-                    msgId: msgId
-                });
-                showToast('Mesaj herkesten silindi', '🗑️');
-            } else if (!isRemote) {
-                showToast('Mesaj senden silindi', '🗑️');
+            if (state.replyingTo && state.replyingTo.id === msgId) {
+                clearReplyTarget();
             }
 
             renderMessages(true);
         }
 
-        messageInput.addEventListener('input', () => {
-            const now = Date.now();
-            if (now - state.lastTypingSent > 1200) {
-                sendControlPacket({ type: 'TYPING', sender: state.nickname });
-                state.lastTypingSent = now;
-            }
-        });
-
-        function addSystemMessage(text) {
-            state.messages.push({
-                id: generateMsgId(),
-                isSystem: true,
-                text: text
-            });
-            renderMessages();
+        function appendSystemMessage(text) {
+            const div = document.createElement('div');
+            div.className = 'flex justify-center my-1.5';
+            div.innerHTML = `<span class="px-3 py-1 rounded-full bg-zinc-900 border border-zinc-800 text-[11px] text-zinc-400 text-center">${text}</span>`;
+            messagesContainer.appendChild(div);
+            messagesContainer.scrollTop = messagesContainer.scrollHeight;
         }
 
-        function scrollToMessageById(targetId) {
-            const el = messagesContainer.querySelector(`[data-msg-id="${targetId}"]`);
-            if (!el) return;
-            el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-            el.classList.remove('msg-highlight');
-            void el.offsetWidth;
-            el.classList.add('msg-highlight');
+        function scrollToMessage(msgId) {
+            const targetEl = document.querySelector(`[data-msg-id="${msgId}"]`);
+            if (targetEl) {
+                targetEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                targetEl.classList.remove('msg-highlight');
+                void targetEl.offsetWidth;
+                targetEl.classList.add('msg-highlight');
+            }
         }
 
         function renderMessages(preserveScroll = false) {
             const prevScrollTop = messagesContainer.scrollTop;
-            stopActiveAudio();
-            messagesContainer.innerHTML = '';
-
-            const infoDiv = document.createElement('div');
-            infoDiv.className = "flex justify-center my-2";
-            infoDiv.innerHTML = `
-                <div class="px-3.5 py-2 rounded-2xl bg-zinc-900/90 border border-zinc-800/80 text-[11px] text-zinc-400 text-center max-w-sm leading-relaxed">
-                    🔐 Uçtan uca P2P tünel hazır. Mesajlar yalnızca iki cihaz arasında akar; sayfayı yenilediğinde geçmiş tamamen silinir.
-                </div>
-            `;
-            messagesContainer.appendChild(infoDiv);
+            const dynamicItems = messagesContainer.querySelectorAll('.chat-msg-item');
+            dynamicItems.forEach(el => el.remove());
 
             state.messages.forEach((msg, index) => {
-                if (msg.isSystem) {
-                    const sysRow = document.createElement('div');
-                    sysRow.className = "flex justify-center my-2";
-                    sysRow.innerHTML = `<span class="px-3 py-1 rounded-full bg-zinc-900 border border-zinc-800 text-[11px] text-zinc-400 text-center">${msg.text}</span>`;
-                    messagesContainer.appendChild(sysRow);
-                    return;
-                }
-
-                // Ardışık aynı kişiden gelen mesajları grupla (İsim sadece ilkinde, saat sadece sonuncusunda)
                 const prevMsg = index > 0 ? state.messages[index - 1] : null;
                 const nextMsg = index < state.messages.length - 1 ? state.messages[index + 1] : null;
 
-                const isSameAsPrev = prevMsg && !prevMsg.isSystem &&
-                    prevMsg.isMine === msg.isMine &&
-                    prevMsg.sender === msg.sender;
-
-                const isSameAsNext = nextMsg && !nextMsg.isSystem &&
-                    nextMsg.isMine === msg.isMine &&
-                    nextMsg.sender === msg.sender;
-
-                const isFirstInGroup = !isSameAsPrev;
-                const isLastInGroup = !isSameAsNext;
-
-                const isSingleRevealed = state.revealedMsgIds.has(msg.id);
-                const showCipher = state.isCipherView && !isSingleRevealed;
+                // Aynı kullanıcı arka arkaya yazıyorsa grupla: isim en üstte, saat en altta
+                const isSameSenderAsPrev = prevMsg && prevMsg.senderId === msg.senderId && prevMsg.isMine === msg.isMine;
+                const isSameSenderAsNext = nextMsg && nextMsg.senderId === msg.senderId && nextMsg.isMine === msg.isMine;
+                const isFirstInGroup = !isSameSenderAsPrev;
+                const isLastInGroup = !isSameSenderAsNext;
 
                 const wrapper = document.createElement('div');
                 wrapper.dataset.msgId = msg.id;
-                wrapper.className = `group flex flex-col ${msg.isMine ? 'items-end' : 'items-start'} rounded-2xl transition-colors ${isFirstInGroup ? 'mt-3' : 'mt-1'}`;
+                wrapper.className = `chat-msg-item group flex flex-col ${msg.isMine ? 'items-end' : 'items-start'} ${isFirstInGroup ? 'mt-2.5' : 'mt-0.5'} rounded-2xl transition`;
 
-                // Gönderen adı yalnızca karşı tarafın ardışık mesaj grubunun en üstünde görünür
-                if (!msg.isMine && isFirstInGroup) {
-                    const senderTag = document.createElement('span');
-                    senderTag.className = "text-[10px] font-medium text-zinc-400 mb-1 px-1.5";
-                    senderTag.textContent = msg.sender;
-                    wrapper.appendChild(senderTag);
+                // İsim etiketi yalnızca ardışık mesaj grubunun EN ÜSTÜNDE (ilk mesajda) görünür
+                if (isFirstInGroup) {
+                    const senderLabel = document.createElement('span');
+                    senderLabel.className = 'text-[10px] text-zinc-500 mb-1 px-1.5';
+                    senderLabel.textContent = msg.isMine ? state.nickname : msg.sender;
+                    wrapper.appendChild(senderLabel);
                 }
 
-                // Mesaj balonu ve yanındaki hızlı butonlar satırı
                 const bubbleRow = document.createElement('div');
                 bubbleRow.className = `flex items-center gap-1.5 max-w-[88%] sm:max-w-[78%] ${msg.isMine ? 'flex-row-reverse' : 'flex-row'}`;
 
-                // Ardışık mesajlarda köşe yuvarlatmasını doğal sohbet akışına göre ayarla
-                let cornerClasses = '';
-                if (msg.isMine) {
-                    if (isFirstInGroup && isLastInGroup) cornerClasses = 'rounded-2xl rounded-br-md';
-                    else if (isFirstInGroup) cornerClasses = 'rounded-2xl rounded-br-sm';
-                    else if (isLastInGroup) cornerClasses = 'rounded-2xl rounded-tr-sm rounded-br-md';
-                    else cornerClasses = 'rounded-2xl rounded-r-sm';
-                } else {
-                    if (isFirstInGroup && isLastInGroup) cornerClasses = 'rounded-2xl rounded-bl-md';
-                    else if (isFirstInGroup) cornerClasses = 'rounded-2xl rounded-bl-sm';
-                    else if (isLastInGroup) cornerClasses = 'rounded-2xl rounded-tl-sm rounded-bl-md';
-                    else cornerClasses = 'rounded-2xl rounded-l-sm';
+                const bubble = document.createElement('div');
+                const isSingleRevealed = state.revealedMsgIds.has(msg.id);
+                const showCipher = state.isCipherView && !isSingleRevealed;
+
+                if (msg.isDeleted) {
+                    bubble.className = `msg-bubble relative px-3.5 py-2.5 rounded-2xl text-xs italic border bg-zinc-900/50 border-zinc-800/80 text-zinc-500 ${msg.isMine ? 'rounded-br-sm' : 'rounded-bl-sm'}`;
+                    bubble.textContent = '🚫 Bu mesaj silindi';
+                    bubbleRow.appendChild(bubble);
+                    wrapper.appendChild(bubbleRow);
+
+                    if (isLastInGroup) {
+                        const metaRow = document.createElement('div');
+                        metaRow.className = 'flex items-center gap-2 mt-1 px-1.5 text-[10px] text-zinc-500';
+                        const timeSpan = document.createElement('span');
+                        timeSpan.textContent = msg.time;
+                        metaRow.appendChild(timeSpan);
+                        wrapper.appendChild(metaRow);
+                    }
+
+                    messagesContainer.appendChild(wrapper);
+                    return;
                 }
 
-                const bubble = document.createElement('div');
-                bubble.className = `msg-bubble relative text-sm leading-relaxed break-words transition ${
-                    msg.mediaType === 'photo' ? 'p-1.5 overflow-hidden ' : 'px-3.5 py-2.5 '
-                }${cornerClasses} ${
-                    msg.isMine
-                        ? 'bg-indigo-600 text-white shadow-md shadow-indigo-950/30'
-                        : 'bg-zinc-900 border border-zinc-800/90 text-zinc-100'
-                } ${showCipher ? 'font-mono text-xs tracking-wide border-amber-500/40' : ''}`;
+                if (msg.mediaType === 'photo') {
+                    bubble.className = `msg-bubble relative p-1.5 rounded-2xl text-sm shadow-sm overflow-hidden transition ${
+                        msg.isMine
+                            ? 'bg-indigo-600 text-white rounded-br-sm'
+                            : 'bg-zinc-900 border border-zinc-800 text-zinc-100 rounded-bl-sm'
+                    }`;
+                } else {
+                    bubble.className = `msg-bubble relative px-3.5 py-2.5 rounded-2xl text-sm leading-relaxed break-words shadow-sm transition ${
+                        showCipher
+                            ? 'bg-zinc-900 border border-amber-500/40 text-amber-300 font-mono text-xs'
+                            : (msg.isMine
+                                ? 'bg-indigo-600 text-white rounded-br-sm'
+                                : 'bg-zinc-900 border border-zinc-800 text-zinc-100 rounded-bl-sm')
+                    }`;
+                }
 
-                // Masaüstü Çift Tıklama İle Kalp ❤️ Tepkisi
-                bubble.addEventListener('dblclick', (e) => {
-                    if (e.target.closest('button')) return;
-                    toggleMessageLike(msg.id, bubble);
-                });
-
-                // Alıntılanan Mesaj Kutusu (Varsa)
+                // Alıntılanan Yanıt (Reply) Kutusu
                 if (msg.replyTo) {
                     const quoteBox = document.createElement('div');
-                    quoteBox.className = `mb-1.5 px-2.5 py-1.5 rounded-xl text-[11px] border-l-2 cursor-pointer transition ${
-                        msg.isMine
-                            ? 'bg-indigo-950/50 border-indigo-200/80 text-indigo-100 hover:bg-indigo-950/70'
-                            : 'bg-zinc-950/80 border-indigo-500 text-zinc-300 hover:bg-zinc-950'
+                    quoteBox.className = `mb-1.5 px-2.5 py-1.5 rounded-xl text-xs cursor-pointer border-l-2 transition ${
+                        msg.isMine && !showCipher
+                            ? 'bg-indigo-700/60 border-indigo-200 text-indigo-100'
+                            : 'bg-zinc-950/80 border-indigo-500 text-zinc-300'
                     }`;
                     const qSender = document.createElement('div');
-                    qSender.className = "font-semibold truncate";
+                    qSender.className = 'text-[10px] font-semibold opacity-90 truncate';
                     qSender.textContent = msg.replyTo.sender;
 
                     const qText = document.createElement('div');
-                    qText.className = "opacity-85 truncate mt-0.5";
-                    qText.textContent = showCipher ? '🔒 [Şifreli Yanıt]' : msg.replyTo.summary;
+                    qText.className = 'text-[11px] opacity-80 truncate';
+                    qText.textContent = showCipher ? '🔒 [Şifreli İçerik]' : msg.replyTo.summary;
 
                     quoteBox.appendChild(qSender);
                     quoteBox.appendChild(qText);
                     quoteBox.addEventListener('click', (e) => {
                         e.stopPropagation();
-                        scrollToMessageById(msg.replyTo.id);
+                        scrollToMessage(msg.replyTo.id);
                     });
                     bubble.appendChild(quoteBox);
                 }
 
-                // 1) FOTOĞRAF İÇERİĞİ (DÜZ SİYAH MASKE + MODA GÖRE RENKLİ ETİKET)
-                if (msg.mediaType === 'photo' && msg.mediaDataUrl) {
+                // İÇERİK TÜRÜ: FOTOĞRAF (Tam siyah kaplama + mod bazlı yazı rengi)
+                if (msg.mediaType === 'photo') {
                     const isPhotoRevealed = !state.isCipherView && state.revealedPhotoIds.has(msg.id);
 
-                    const photoBox = document.createElement('div');
-                    photoBox.className = "relative rounded-xl overflow-hidden bg-black min-w-[200px] min-h-[160px] flex items-center justify-center";
+                    const imgWrapper = document.createElement('div');
+                    imgWrapper.className = 'relative rounded-xl overflow-hidden bg-black min-w-[210px] min-h-[160px] flex items-center justify-center';
 
-                    if (!isPhotoRevealed) {
-                        const blackCover = document.createElement('div');
-                        blackCover.className = "w-full min-w-[200px] min-h-[160px] bg-black border border-zinc-800/90 rounded-xl flex flex-col items-center justify-center p-4 text-center";
+                    if (isPhotoRevealed) {
+                        const img = document.createElement('img');
+                        img.src = msg.photoDataUrl;
+                        img.alt = 'Şifreli fotoğraf';
+                        img.className = 'max-h-64 w-auto max-w-full rounded-xl object-cover cursor-pointer';
+                        img.addEventListener('click', () => openImageViewer(msg.photoDataUrl));
+
+                        const hideBtn = document.createElement('button');
+                        hideBtn.type = 'button';
+                        hideBtn.className = 'absolute top-2 right-2 px-2 py-1 rounded-lg bg-black/80 hover:bg-black text-white text-[10px] font-medium backdrop-blur-md transition cursor-pointer';
+                        hideBtn.textContent = '🔒 Gizle';
+                        hideBtn.addEventListener('click', (e) => {
+                            e.stopPropagation();
+                            state.revealedPhotoIds.delete(msg.id);
+                            renderMessages(true);
+                        });
+
+                        imgWrapper.appendChild(img);
+                        imgWrapper.appendChild(hideBtn);
+                    } else {
+                        const blackMask = document.createElement('div');
+                        blackMask.className = 'w-56 h-44 sm:w-64 sm:h-48 bg-black flex flex-col items-center justify-center p-3 text-center';
 
                         if (state.isCipherView) {
-                            blackCover.innerHTML = `
-                                <div class="px-3 py-1.5 rounded-full bg-zinc-900 border border-amber-500/40 text-amber-300 text-[11px] font-medium flex items-center gap-1.5 shadow-lg">
-                                    <span>🔒</span>
-                                    <span>Şifreli Fotoğraf</span>
-                                </div>
-                            `;
+                            const lockedBadge = document.createElement('div');
+                            lockedBadge.className = 'px-3 py-1.5 rounded-xl bg-zinc-900 border border-amber-500/40 text-amber-300 text-xs font-medium flex items-center gap-1.5';
+                            lockedBadge.innerHTML = '<span>🔒</span><span>Şifreli Fotoğraf</span>';
+                            blackMask.appendChild(lockedBadge);
                         } else {
                             const revealPhotoBtn = document.createElement('button');
-                            revealPhotoBtn.type = "button";
-                            revealPhotoBtn.className = "px-3.5 py-2 rounded-full bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-white text-xs font-medium flex items-center gap-1.5 shadow-xl active:scale-95 transition cursor-pointer";
-                            revealPhotoBtn.innerHTML = `<span>👁</span><span>Fotoğrafı Göster</span>`;
+                            revealPhotoBtn.type = 'button';
+                            revealPhotoBtn.className = 'px-3.5 py-2 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-white/25 text-white text-xs font-medium transition flex items-center gap-1.5 cursor-pointer';
+                            revealPhotoBtn.innerHTML = '<span>👁️</span><span>Fotoğrafı Göster</span>';
                             revealPhotoBtn.addEventListener('click', (e) => {
                                 e.stopPropagation();
                                 state.revealedPhotoIds.add(msg.id);
                                 renderMessages(true);
                             });
-                            blackCover.appendChild(revealPhotoBtn);
+                            blackMask.appendChild(revealPhotoBtn);
                         }
-                        photoBox.appendChild(blackCover);
-                    } else {
-                        const imgEl = document.createElement('img');
-                        imgEl.src = msg.mediaDataUrl;
-                        imgEl.alt = "Gönderilen fotoğraf";
-                        imgEl.className = "max-h-72 max-w-[240px] sm:max-w-[280px] w-full object-cover rounded-xl cursor-pointer transition-all duration-300";
-                        imgEl.addEventListener('click', (e) => {
-                            e.stopPropagation();
-                            openImageViewer(msg.mediaDataUrl);
-                        });
-                        photoBox.appendChild(imgEl);
 
-                        const hidePhotoBtn = document.createElement('button');
-                        hidePhotoBtn.type = "button";
-                        hidePhotoBtn.title = "Fotoğrafı tekrar gizle";
-                        hidePhotoBtn.className = "absolute top-2 right-2 px-2.5 py-1 rounded-full bg-zinc-950/85 hover:bg-zinc-900 border border-zinc-700/80 text-[10px] font-medium text-zinc-200 backdrop-blur-md transition cursor-pointer";
-                        hidePhotoBtn.textContent = "🔒 Gizle";
-                        hidePhotoBtn.addEventListener('click', (e) => {
-                            e.stopPropagation();
-                            state.revealedPhotoIds.delete(msg.id);
-                            renderMessages(true);
-                        });
-                        photoBox.appendChild(hidePhotoBtn);
+                        imgWrapper.appendChild(blackMask);
                     }
 
-                    bubble.appendChild(photoBox);
-                }
+                    bubble.appendChild(imgWrapper);
 
-                // 2) SESLİ MESAJ İÇERİĞİ
-                if (msg.mediaType === 'audio' && msg.mediaDataUrl) {
+                    if (msg.plainText) {
+                        const captionDiv = document.createElement('div');
+                        captionDiv.className = showCipher
+                            ? 'px-2 pt-1.5 pb-0.5 text-amber-300 font-mono text-xs break-words'
+                            : 'px-2 pt-1.5 pb-0.5 text-sm leading-relaxed break-words';
+                        captionDiv.textContent = showCipher ? formatCipherPreview(msg.cipherText) : msg.plainText;
+                        bubble.appendChild(captionDiv);
+                    }
+                }
+                // İÇERİK TÜRÜ: SESLİ MESAJ
+                else if (msg.mediaType === 'audio') {
                     if (showCipher) {
-                        const lockedAudio = document.createElement('div');
-                        lockedAudio.className = "flex items-center gap-2 text-amber-300 text-xs py-0.5";
-                        lockedAudio.innerHTML = `<span>🔒</span><span>[Şifreli Sesli Mesaj • ${formatDuration(msg.audioDuration || 0)}]</span>`;
-                        bubble.appendChild(lockedAudio);
+                        bubble.textContent = `🔒 [Şifreli Ses Kaydı • ${formatDuration(msg.audioDuration || 0)}]`;
                     } else {
-                        const audioWrap = document.createElement('div');
-                        audioWrap.className = "flex items-center gap-2.5 min-w-[175px]";
+                        const audioRow = document.createElement('div');
+                        audioRow.className = 'flex items-center gap-2.5 min-w-[180px]';
 
                         const playBtn = document.createElement('button');
-                        playBtn.type = "button";
-                        playBtn.className = `w-8 h-8 rounded-full flex items-center justify-center shrink-0 transition cursor-pointer ${
-                            msg.isMine
-                                ? 'bg-white text-indigo-600 hover:bg-indigo-50'
-                                : 'bg-indigo-600 text-white hover:bg-indigo-500'
+                        playBtn.type = 'button';
+                        playBtn.className = `w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold shrink-0 transition cursor-pointer ${
+                            msg.isMine ? 'bg-white text-indigo-600 hover:bg-zinc-100' : 'bg-indigo-600 text-white hover:bg-indigo-500'
                         }`;
-                        playBtn.innerHTML = `<svg class="w-4 h-4 ml-0.5" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>`;
+                        playBtn.innerHTML = '▶';
 
-                        const barsWrap = document.createElement('div');
-                        barsWrap.className = "flex-1 flex flex-col gap-1";
-                        barsWrap.innerHTML = `
-                            <div class="flex items-center gap-0.5 h-3.5 opacity-85">
-                                <span class="w-1 h-2 bg-current rounded-full"></span>
-                                <span class="w-1 h-3.5 bg-current rounded-full"></span>
-                                <span class="w-1 h-1.5 bg-current rounded-full"></span>
-                                <span class="w-1 h-3 bg-current rounded-full"></span>
-                                <span class="w-1 h-2.5 bg-current rounded-full"></span>
-                                <span class="w-1 h-3.5 bg-current rounded-full"></span>
-                                <span class="w-1 h-2 bg-current rounded-full"></span>
-                                <span class="w-1 h-3 bg-current rounded-full"></span>
-                                <span class="w-1 h-1.5 bg-current rounded-full"></span>
-                                <span class="w-1 h-2.5 bg-current rounded-full"></span>
-                            </div>
-                            <span class="text-[10px] opacity-80 font-mono audio-time-label">${formatDuration(msg.audioDuration || 0)}</span>
-                        `;
+                        const waveWrap = document.createElement('div');
+                        waveWrap.className = 'flex-1 flex flex-col gap-1';
 
-                        const audioEl = new Audio(msg.mediaDataUrl);
-                        const timeLabel = barsWrap.querySelector('.audio-time-label');
-
-                        audioEl.addEventListener('timeupdate', () => {
-                            if (!isNaN(audioEl.currentTime)) {
-                                timeLabel.textContent = formatDuration(audioEl.currentTime);
-                            }
+                        const bars = document.createElement('div');
+                        bars.className = 'flex items-center gap-0.5 h-4';
+                        const heights = [45, 80, 60, 100, 50, 85, 70, 95, 40, 75, 65, 90, 55, 70];
+                        heights.forEach(h => {
+                            const bar = document.createElement('span');
+                            bar.className = `w-1 rounded-full ${msg.isMine ? 'bg-white/75' : 'bg-indigo-400/80'}`;
+                            bar.style.height = `${h}%`;
+                            bars.appendChild(bar);
                         });
 
-                        audioEl.addEventListener('ended', () => {
-                            playBtn.innerHTML = `<svg class="w-4 h-4 ml-0.5" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>`;
-                            timeLabel.textContent = formatDuration(msg.audioDuration || 0);
-                            if (state.activeAudioEl === audioEl) {
-                                state.activeAudioEl = null;
-                                state.activeAudioBtn = null;
-                            }
-                        });
+                        const durSpan = document.createElement('span');
+                        durSpan.className = `text-[10px] font-mono ${msg.isMine ? 'text-indigo-200' : 'text-zinc-400'}`;
+                        durSpan.textContent = formatDuration(msg.audioDuration || 0);
+
+                        waveWrap.appendChild(bars);
+                        waveWrap.appendChild(durSpan);
 
                         playBtn.addEventListener('click', (e) => {
                             e.stopPropagation();
-                            if (!audioEl.paused) {
-                                audioEl.pause();
-                                playBtn.innerHTML = `<svg class="w-4 h-4 ml-0.5" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>`;
-                                state.activeAudioEl = null;
-                                state.activeAudioBtn = null;
-                            } else {
+                            if (state.activeAudioBtn === playBtn && state.activeAudioEl) {
                                 stopActiveAudio();
-                                state.activeAudioEl = audioEl;
-                                state.activeAudioBtn = playBtn;
-                                playBtn.innerHTML = `<svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>`;
-                                audioEl.play().catch(() => {
-                                    showToast('Ses dosyası oynatılamadı.', '⚠️');
-                                });
+                                return;
                             }
+                            stopActiveAudio();
+                            const audio = new Audio(msg.audioDataUrl);
+                            state.activeAudioEl = audio;
+                            state.activeAudioBtn = playBtn;
+                            playBtn.innerHTML = '⏸';
+
+                            audio.ontimeupdate = () => {
+                                if (!isNaN(audio.duration) && audio.duration > 0) {
+                                    const rem = Math.max(0, Math.ceil(audio.duration - audio.currentTime));
+                                    durSpan.textContent = formatDuration(rem);
+                                }
+                            };
+                            audio.onended = () => {
+                                durSpan.textContent = formatDuration(msg.audioDuration || 0);
+                                stopActiveAudio();
+                            };
+                            audio.play().catch(() => {
+                                showToast('Ses oynatılamadı.', '⚠️');
+                                stopActiveAudio();
+                            });
                         });
 
-                        audioWrap.appendChild(playBtn);
-                        audioWrap.appendChild(barsWrap);
-                        bubble.appendChild(audioWrap);
+                        audioRow.appendChild(playBtn);
+                        audioRow.appendChild(waveWrap);
+                        bubble.appendChild(audioRow);
                     }
                 }
-
-                // 3) METİN İÇERİĞİ
-                if (msg.plainText) {
-                    const textDiv = document.createElement('div');
-                    if (msg.mediaType === 'photo') {
-                        textDiv.className = "px-2 pt-1.5 pb-0.5 text-xs";
-                    }
-                    textDiv.textContent = showCipher ? formatCipherPreview(msg.cipherText) : msg.plainText;
-                    bubble.appendChild(textDiv);
+                // İÇERİK TÜRÜ: METİN
+                else {
+                    const textNode = document.createElement('span');
+                    textNode.textContent = showCipher ? formatCipherPreview(msg.cipherText) : msg.plainText;
+                    bubble.appendChild(textNode);
                 }
 
-                // Kalp ❤️ Rozeti (Yalnızca beğenen kişi kendi beğenisini kaldırabilir)
-                const likedUsers = Array.isArray(msg.likedBy) ? msg.likedBy : [];
-                if (likedUsers.length > 0) {
-                    const likedByMe = likedUsers.includes(state.myId);
-                    const heartBadge = document.createElement('button');
-                    heartBadge.type = "button";
-                    heartBadge.title = likedByMe ? "Beğenini kaldır" : "Sen de beğen";
-                    heartBadge.className = `absolute -bottom-2.5 ${msg.isMine ? 'left-2' : 'right-2'} px-1.5 py-0.5 rounded-full border text-[11px] leading-none shadow-md cursor-pointer transition ${
-                        likedByMe
-                            ? 'bg-zinc-900 border-rose-500/60 text-white'
-                            : 'bg-zinc-900 border-zinc-700 text-zinc-200'
-                    }`;
-                    heartBadge.textContent = likedUsers.length > 1 ? `❤️ ${likedUsers.length}` : "❤️";
-                    heartBadge.addEventListener('click', (e) => {
-                        e.stopPropagation();
-                        toggleMessageLike(msg.id, bubble);
-                    });
-                    bubble.appendChild(heartBadge);
-                }
-
-                // Hızlı Yanıtla (Reply) & Silme Butonları
-                const actionsWrap = document.createElement('div');
-                actionsWrap.className = "flex items-center gap-1 opacity-70 sm:opacity-0 sm:group-hover:opacity-100 transition shrink-0";
-
-                const replyBtn = document.createElement('button');
-                replyBtn.type = "button";
-                replyBtn.title = "Yanıtla";
-                replyBtn.className = "p-1.5 rounded-xl bg-zinc-900/90 hover:bg-zinc-800 border border-zinc-800 text-zinc-400 hover:text-zinc-100 transition cursor-pointer";
-                replyBtn.innerHTML = `<svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 15L3 9m0 0l6-6M3 9h12a6 6 0 010 12h-3"/></svg>`;
-                replyBtn.addEventListener('click', (e) => {
-                    e.stopPropagation();
-                    setReplyTarget(msg);
-                });
-
-                const deleteBtn = document.createElement('button');
-                deleteBtn.type = "button";
-                deleteBtn.title = msg.isMine ? "Herkesten Sil" : "Benden Sil";
-                deleteBtn.className = "p-1.5 rounded-xl bg-zinc-900/90 hover:bg-rose-950/80 border border-zinc-800 hover:border-rose-500/40 text-zinc-400 hover:text-rose-400 transition cursor-pointer";
-                deleteBtn.innerHTML = `<svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>`;
-                deleteBtn.addEventListener('click', (e) => {
-                    e.stopPropagation();
-                    deleteMessage(msg.id, false);
-                });
-
-                actionsWrap.appendChild(replyBtn);
-                actionsWrap.appendChild(deleteBtn);
-
-                // Mobilde Tek Birleşik Dokunma Yöneticisi (Çift Dokunma Beğeni + Sağa Kaydırarak Yanıtla)
+                // Çift Tıklama / Mobil Çift Dokunma ❤️ & Sağa Kaydırarak Yanıtlama
                 let touchStartX = 0;
                 let touchStartY = 0;
                 let touchMoved = false;
+
+                bubble.addEventListener('dblclick', (e) => {
+                    if (e.target.closest('button')) return;
+                    toggleMessageLike(msg.id, true);
+                });
 
                 bubble.addEventListener('touchstart', (e) => {
                     if (e.touches && e.touches.length === 1) {
@@ -1956,22 +2016,56 @@
                             if (e.cancelable) e.preventDefault();
                             state.lastTapMsgId = null;
                             state.lastTapTime = 0;
-                            toggleMessageLike(msg.id, bubble);
+                            toggleMessageLike(msg.id, true);
                         } else {
                             state.lastTapMsgId = msg.id;
                             state.lastTapTime = now;
                         }
                     }
-
                     touchStartX = 0;
-                    touchStartY = 0;
                 });
+
+                // Kalp (Beğeni) Rozeti
+                const likedUsers = Array.isArray(msg.likes) ? msg.likes : [];
+                if (likedUsers.length > 0) {
+                    const iLikedIt = likedUsers.some(l => l.userId === state.myId);
+                    const likeBadge = document.createElement('button');
+                    likeBadge.type = 'button';
+                    likeBadge.title = iLikedIt ? 'Beğenini geri al' : 'Sen de beğen';
+                    likeBadge.className = `absolute -bottom-2.5 ${msg.isMine ? 'left-2' : 'right-2'} px-1.5 py-0.5 rounded-full bg-zinc-900 border ${iLikedIt ? 'border-rose-500/50' : 'border-zinc-700'} text-[11px] shadow-md flex items-center gap-0.5 transition z-10 cursor-pointer`;
+                    likeBadge.textContent = likedUsers.length > 1 ? `❤️ ${likedUsers.length}` : '❤️';
+                    likeBadge.addEventListener('click', (e) => {
+                        e.stopPropagation();
+                        toggleMessageLike(msg.id, false);
+                    });
+                    bubble.appendChild(likeBadge);
+                }
+
+                // Hızlı Eylem Butonları (Yanıtla & Sil)
+                const actionsWrap = document.createElement('div');
+                actionsWrap.className = 'flex items-center gap-1 opacity-75 sm:opacity-0 sm:group-hover:opacity-100 transition shrink-0';
+
+                const replyBtn = document.createElement('button');
+                replyBtn.type = 'button';
+                replyBtn.title = 'Yanıtla';
+                replyBtn.className = 'p-1.5 rounded-full bg-zinc-900/90 hover:bg-zinc-800 border border-zinc-800 text-zinc-400 hover:text-zinc-200 transition cursor-pointer';
+                replyBtn.innerHTML = `<svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 10h10a8 8 0 018 8v2M3 10l6 6m-6-6l6-6" /></svg>`;
+                replyBtn.addEventListener('click', () => setReplyTarget(msg));
+
+                const deleteBtn = document.createElement('button');
+                deleteBtn.type = 'button';
+                deleteBtn.title = msg.isMine ? 'Herkesten Sil' : 'Benden Sil';
+                deleteBtn.className = 'p-1.5 rounded-full bg-zinc-900/90 hover:bg-rose-950/80 border border-zinc-800 hover:border-rose-500/40 text-zinc-400 hover:text-rose-400 transition cursor-pointer';
+                deleteBtn.innerHTML = `<svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>`;
+                deleteBtn.addEventListener('click', () => deleteMessage(msg.id));
+
+                actionsWrap.appendChild(replyBtn);
+                actionsWrap.appendChild(deleteBtn);
 
                 bubbleRow.appendChild(bubble);
                 bubbleRow.appendChild(actionsWrap);
                 wrapper.appendChild(bubbleRow);
 
-                // Kalp rozeti varsa alttaki mesajla çakışmaması için ufak nefes payı
                 if (likedUsers.length > 0 && !isLastInGroup) {
                     wrapper.classList.add('mb-2');
                 }
@@ -2017,7 +2111,7 @@
         }
 
         // ==========================================
-        // 10. NORMAL / ŞİFRELİ GÖRÜNÜM GEÇİŞİ & ÇIKIŞ
+        // 11. NORMAL / ŞİFRELİ GÖRÜNÜM GEÇİŞİ & ÇIKIŞ
         // ==========================================
         function setCipherViewMode(enabled) {
             state.isCipherView = enabled;
@@ -2028,6 +2122,8 @@
                 modeCipherBtn.className = "px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-amber-500 text-zinc-950 transition flex items-center gap-1 cursor-pointer";
                 modeNormalBtn.className = "px-2.5 py-1 rounded-lg text-[11px] font-semibold text-zinc-400 hover:text-zinc-200 transition cursor-pointer";
                 cipherBanner.classList.remove('hidden');
+                messageInput.type = 'password';
+                messageInput.placeholder = state.pendingPhotoDataUrl ? "🔒 Fotoğraf notu (gizli)..." : "🔒 Yazdıkların gizli yazılıyor...";
                 if (state.replyingTo) {
                     replyPreviewText.textContent = '🔒 [Şifreli İçerik]';
                 }
@@ -2035,6 +2131,8 @@
                 modeNormalBtn.className = "px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-indigo-600 text-white transition cursor-pointer";
                 modeCipherBtn.className = "px-2.5 py-1 rounded-lg text-[11px] font-semibold text-zinc-400 hover:text-zinc-200 transition flex items-center gap-1 cursor-pointer";
                 cipherBanner.classList.add('hidden');
+                messageInput.type = 'text';
+                messageInput.placeholder = state.pendingPhotoDataUrl ? "Fotoğrafa not ekle veya gönder..." : "Şifreli mesaj yaz...";
                 if (state.replyingTo) {
                     replyPreviewText.textContent = state.replyingTo.summary;
                 }
@@ -2070,7 +2168,7 @@
             stopActiveAudio();
             stopVoiceRecording(true);
             clearReplyTarget();
-            appSwitcherShield.classList.add('hidden');
+            hideAppShield();
 
             if (state.retryTimer) {
                 clearTimeout(state.retryTimer);
